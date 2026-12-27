@@ -156,6 +156,12 @@ export class RaceState extends Schema {
    */
   @type("string") hostId: string = "";
 
+  /**
+   * True while the host is out of the race because they went AFK, as opposed to
+   * choosing to spectate. Starting a race then puts them back in.
+   */
+  @type("boolean") hostAfk: boolean = false;
+
   /** Everyone currently connected, keyed by their Colyseus sessionId. */
   @type({ map: Player }) players = new MapSchema<Player>();
 

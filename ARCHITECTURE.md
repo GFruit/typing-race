@@ -4148,4 +4148,6 @@ The scaffold may instead generate the older `@colyseus/tools` style with
 - 2026-12-27: Private rooms, second step: the host starts the races (see Core
   model). While they decide, the host sees "Start race" with the number of players
   where Play normally is, and the invite link in the typing box's place; everyone
-  else sees who they're waiting for. The host can spectate and still start races.
+  else sees who they're waiting for. The host can spectate and still start races;
+  "Join race" then stands beside "Start race". A host who went AFK is put back in by
+  starting (`RaceState.hostAfk`).

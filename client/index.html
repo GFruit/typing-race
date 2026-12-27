@@ -1375,7 +1375,7 @@
       box-shadow: 0 var(--travel) 0 var(--lip);
       transition: transform .06s ease-out, box-shadow .06s ease-out, filter .15s ease-out;
     }
-    .btn:not([data-racing="1"], [data-state="racing"]), .btn-send, .btn-corner, .btn-start, .test-buttons button:not(.secondary) {
+    .btn:not([data-racing="1"], [data-state="racing"], [data-state="beside"]), .btn-send, .btn-corner, .btn-start, .test-buttons button:not(.secondary) {
       --lip: var(--k-accent-lip);
       background: var(--c-accent); color: var(--c-on-accent);
     }
@@ -1497,6 +1497,12 @@
     .btn-start:focus-visible { outline: 2px solid var(--c-info); outline-offset: 2px; }
     #hostStartNote { font-size: 13px; line-height: 1; color: var(--c-mute); }
     #statusSlot[data-cta="row"]:has(> #hostStart:not([hidden])) { flex-direction: row; gap: 28px; }
+    /* The host isn't in the race: "Join race" stands beside Start, the note below
+       both. */
+    #statusSlot[data-cta="host"] { flex-flow: row wrap; align-content: center; gap: 10px 14px; }
+    #statusSlot[data-cta="host"] #hostStart { display: contents; }
+    #statusSlot[data-cta="host"] #hostStartNote { order: 1; flex: 0 0 100%; text-align: center; }
+    #statusSlot[data-cta="host"] :is(.btn, .btn-start) { min-width: 170px; padding: 11px 20px; }
     #roomInvite {
       display: flex; align-items: center; gap: 12px;
       width: 100%; max-width: 640px; margin-top: 18px; padding: 8px 10px 10px 16px;
@@ -6173,6 +6179,7 @@
       }
 
       joinBtnLabel.textContent =
+        iStart && !iAmIn ? "Join race" : // "Play!" beside "Start race" would read as the same thing
         iAmRacing ? "Spectate" :
         iAmQueued ? "Leave Next Race" :
         canJoinNow ? "Play!" : "Join Next Race";
@@ -6182,8 +6189,9 @@
       // Placement within the typing panel (desktop only - see the #statusSlot
       // .btn CSS): racing tucks it into the corner; watching a countdown puts
       // it beside the number.
-      // The corner is also where it goes when the host's Start button is up.
-      joinBtn.dataset.state = (iAmRacing || iStart) ? "racing" : "idle";
+      // The host's Start button takes the center, so it goes beside or, once
+      // they're in, to the corner.
+      joinBtn.dataset.state = iStart && !iAmIn ? "beside" : (iAmRacing || iStart) ? "racing" : "idle";
       createRoomBtn.hidden = iAmIn;
       statusSlot.dataset.cta = (state.phase === "countdown" && !iAmRacing) ? "row" : "";
       // Nothing about my status goes in the header: the button above says it
@@ -6248,12 +6256,15 @@
         const count = rosterRacers.length;
         const which = state.phase === "finished" ? "the next race" : "the race";
         hostStartBtn.textContent = state.phase === "finished" ? "Start next race" : "Start race";
-        hostStartBtn.disabled = !connected || count === 0;
-        hostStartNote.textContent =
-          state.players.size === 1 ? "Only you are here, share the link below" :
+        hostStartBtn.disabled = !connected || (count === 0 && !state.hostAfk);
+        const players =
           count === 0 ? `Nobody is in ${which} yet` :
+          state.players.size === 1 ? "Only you are here, share the link below" :
           count === 1 ? `1 player in ${which}` : `${count} players in ${which}`;
-        if (showWpmNow) statusSlot.dataset.cta = "row"; // my result beside it
+        hostStartNote.textContent =
+          state.hostAfk ? `You went AFK, "${hostStartBtn.textContent}" puts you back in` :
+          !iAmIn ? `You're watching · ${players}` : players;
+        statusSlot.dataset.cta = !iAmIn ? "host" : showWpmNow ? "row" : ""; // "row": my result beside it
       }
 
       // "host": the wait for the host, which desktop shows (unlike "waiting").
@@ -7509,7 +7520,8 @@
       // up, and if the join can't seat us it drops it again. This runs AFTER
       // setSheetOpen, whose modal-close hands focus back to the opener button -
       // focusing here last is what wins and keeps the keyboard tied to the input.
-      if (isTouchMode() && !iAmIn && joinSeatsNow) raiseTypingKeyboard();
+      // (Not for the host between races: the box isn't up until they start one.)
+      if (isTouchMode() && !iAmIn && joinSeatsNow && hostStart.hidden) raiseTypingKeyboard();
     };
 
     function raiseTypingKeyboard() {
@@ -7526,7 +7538,7 @@
       room.send("startRace");
       setSheetOpen(false);
       // Same reason as above: this tap is the only chance to raise it.
-      if (isTouchMode() && joinBtn.dataset.racing === "1") {
+      if (isTouchMode() && (joinBtn.dataset.racing === "1" || room.state.hostAfk)) {
         hostStart.hidden = roomInvite.hidden = true;
         raiseTypingKeyboard();
       }

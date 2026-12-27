@@ -333,6 +333,7 @@ export class RaceRoom extends Room {
       if (!player) return; // unknown client, ignore
 
       const wantsToRace = !!payload?.racing;
+      if (client.sessionId === this.state.hostId) this.state.hostAfk = false; // they decided
 
       // Backing out is always allowed, from a live race or from the next one.
       if (!wantsToRace) {
@@ -353,6 +354,10 @@ export class RaceRoom extends Room {
     startRace: (client: Client) => {
       if (client.sessionId !== this.state.hostId) return;
       if (this.state.phase !== "waiting" && this.state.phase !== "finished") return;
+      // A host who went AFK is clearly back; one who chose to spectate stays out.
+      const host = this.state.players.get(client.sessionId);
+      if (this.state.hostAfk && host?.status === "watching") this.optIn(host);
+      this.state.hostAfk = false;
       const anyoneIn = [...this.state.players.values()].some((p) => p.status !== "watching");
       if (!anyoneIn) return;
       if (this.state.phase === "finished") this.resetToWaiting(); // brings in the "queued"
@@ -701,6 +706,7 @@ export class RaceRoom extends Room {
     for (const p of idlePlayers) {
       p.status = "watching";
       p.afk = true;
+      if (p === this.state.players.get(this.state.hostId)) this.state.hostAfk = true;
     }
     if (this.countRacers() === 0) {
       this.resetToWaiting();
@@ -907,6 +913,7 @@ export class RaceRoom extends Room {
     const player = players.get(next);
     const isNews = !!this.hostClientId && !!player && player.clientId !== this.hostClientId;
     this.state.hostId = next;
+    this.state.hostAfk = false;
     this.hostClientId = player?.clientId ?? "";
     // Marked `left` with nobody attached, so clients always show it.
     if (isNews) this.postSystemMessage(`${player!.name} is now the host.`, "", true);
