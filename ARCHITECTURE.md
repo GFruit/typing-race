@@ -169,10 +169,10 @@ The scaffold may instead generate the older `@colyseus/tools` style with
         chat history through a merge needed no new work, already unbroken).
         A quote-update toast was tried and then deliberately dropped per
         user feedback - see Status log.
-- [ ] **One lobby** (replaces Step 5's multiple rooms).
+- [x] **One lobby** (replaces Step 5's multiple rooms).
   - [x] Server and buttons: a single uncapped lobby; merging, Switch Lobby, seat
         holds and the race queue removed.
-  - [ ] Layout for a crowded lobby: a scrolling racer list, checked with 10-20
+  - [x] Layout for a crowded lobby: a scrolling racer list, checked with 10-20
         bots on desktop and phone.
 - [x] **Step 6: Mobile.** A compact layout for phones (client-only, no server
       or schema changes). The wide layout is deliberately untouched - see the
@@ -4056,7 +4056,6 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   - Fixed: a tab returning as a new session showed up twice until its old session
     timed out, then announced itself as leaving. `onJoin` now also drops an old
     session that has already disconnected.
-  - Known until the layout step: a crowded lobby's racer list squeezes the chat.
   - Verified in headless Chrome: 13 racers through a full race cycle, late
     arrivals, reconnects, an emptied lobby, and a refused second room.
 - 2026-12-27: Removed the full-screen typing view (`#focusToggle`,
@@ -4066,3 +4065,16 @@ The scaffold may instead generate the older `@colyseus/tools` style with
 - 2026-12-27: The sidebar is hidden and shown by one tab on its outer edge
   (`#sidebarTab`), at the same height either way. Before, the hide arrow was in
   the sidebar's top row and the show tab halfway down the screen.
+- 2026-12-27: Crowded lobby layout (client-only). The racer list scrolls inside
+  the sidebar and the chat keeps a guaranteed share (at least 40% on desktop, 58%
+  of the phone sheet). "Watching" shrinks to its count before racers start to
+  scroll. Your own row sticks to the edge of the list, so it is always visible.
+  - Narrow phones: the header name shortens so the settings gear stays on screen;
+    under 350px wide only the avatar shows.
+  - Verified in headless Chrome with 16-21 racers, desktop and phone sizes, both
+    themes, plus the existing race, reconnect and empty-lobby checks.
+- 2026-12-27: The sidebar racer list ranks by live WPM during a race, whenever it
+  is the one showing WPM (shared or hidden tracks, so also any field too big for
+  "All tracks"). Client-only. You pass someone after being faster than them for 2
+  seconds without a break, one row per 0.4 seconds (`orderByWpm`); rows slide.
+  Next-race players stay below; results still sort by place.

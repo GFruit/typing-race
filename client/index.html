@@ -1303,12 +1303,19 @@
     }
 
     /* Roster block: "Racers" (in join order, matching the race tracks) then
-       "Watching". Sized by its contents - it never steals height from the
-       chat below beyond what its rows actually need, and only the spectator
-       list is allowed to cap-and-scroll (see .spectators). */
+       "Watching". Sized by its contents until that would leave the chat below
+       too little room; from there the racer list scrolls inside the roster and
+       everything else keeps its height. */
     .roster {
-      flex-shrink: 0; padding: 12px 0 12px 16px; border-bottom: 1px solid var(--c-line);
+      flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column;
+      padding: 12px 0 12px 16px; border-bottom: 1px solid var(--c-line);
     }
+    .roster > * { flex-shrink: 0; }
+    #racersList { flex-shrink: 1; min-height: 0; overflow-y: auto; }
+    /* My own row sticks to the nearer edge while the list is scrolled past it,
+       so it's always on screen. Opaque and lifted, since other rows pass behind
+       it (light-theme names are filtered, which would paint them on top). */
+    #racersList li.me { position: sticky; top: 0; bottom: 0; z-index: 1; background: rgb(var(--k-glass)); }
     /* Shared by both roster groups and the chat: an uppercase label on the
        left, an optional count on the right. One declaration so the three
        headers can't drift apart. */
@@ -1342,12 +1349,10 @@
     .spectators .empty { opacity: .8; }
 
     /* Adaptive roster density. When the sidebar runs short on height - a
-       crowded lobby (many racers + lots of spectators) or the
-       user zooming the page in - the roster yields to the chat in stages
-       rather than squeezing it off the bottom. syncSidebarDensity() sets
-       data-density on .roster to the tightest tier the chat can still afford:
-       the Watching list shrinks (tier 1), then collapses to just its
-       "Watching N" header count (tier 2). */
+       crowded lobby or the user zooming the page in - the Watching list gives
+       way before the racers have to scroll. syncSidebarDensity() sets
+       data-density on .roster: the Watching list shrinks (tier 1), then
+       collapses to just its "Watching N" header count (tier 2). */
     .roster[data-density="1"] .spectators { max-height: 57px; } /* ~2 rows */
     .roster[data-density="2"] .spectators { display: none; }    /* count only */
 
@@ -1425,13 +1430,13 @@
     /* Custom scrollbar: thin, flat (no rounding, matching the rest of the
        sidebar), and transparent-tracked so it doesn't add its own visible
        gutter next to the screen edge. */
-    .arena, #chatMessages, #emojiScroll, .spectators, #settingsPanel, .roster { scrollbar-width: thin; scrollbar-color: var(--c-line2) transparent; }
-    .arena::-webkit-scrollbar, #chatMessages::-webkit-scrollbar, #emojiScroll::-webkit-scrollbar, .spectators::-webkit-scrollbar, #settingsPanel::-webkit-scrollbar, .roster::-webkit-scrollbar { width: 8px; }
-    .arena::-webkit-scrollbar-track, #chatMessages::-webkit-scrollbar-track, #emojiScroll::-webkit-scrollbar-track, .spectators::-webkit-scrollbar-track, #settingsPanel::-webkit-scrollbar-track, .roster::-webkit-scrollbar-track { background: transparent; }
-    .arena::-webkit-scrollbar-thumb, #chatMessages::-webkit-scrollbar-thumb, #emojiScroll::-webkit-scrollbar-thumb, .spectators::-webkit-scrollbar-thumb, #settingsPanel::-webkit-scrollbar-thumb, .roster::-webkit-scrollbar-thumb {
+    .arena, #chatMessages, #emojiScroll, .spectators, #settingsPanel, #racersList { scrollbar-width: thin; scrollbar-color: var(--c-line2) transparent; }
+    .arena::-webkit-scrollbar, #chatMessages::-webkit-scrollbar, #emojiScroll::-webkit-scrollbar, .spectators::-webkit-scrollbar, #settingsPanel::-webkit-scrollbar, #racersList::-webkit-scrollbar { width: 8px; }
+    .arena::-webkit-scrollbar-track, #chatMessages::-webkit-scrollbar-track, #emojiScroll::-webkit-scrollbar-track, .spectators::-webkit-scrollbar-track, #settingsPanel::-webkit-scrollbar-track, #racersList::-webkit-scrollbar-track { background: transparent; }
+    .arena::-webkit-scrollbar-thumb, #chatMessages::-webkit-scrollbar-thumb, #emojiScroll::-webkit-scrollbar-thumb, .spectators::-webkit-scrollbar-thumb, #settingsPanel::-webkit-scrollbar-thumb, #racersList::-webkit-scrollbar-thumb {
       background: var(--c-line2); border-radius: 0;
     }
-    .arena::-webkit-scrollbar-thumb:hover, #chatMessages::-webkit-scrollbar-thumb:hover, #emojiScroll::-webkit-scrollbar-thumb:hover, .spectators::-webkit-scrollbar-thumb:hover, #settingsPanel::-webkit-scrollbar-thumb:hover, .roster::-webkit-scrollbar-thumb:hover { background: var(--c-faint); }
+    .arena::-webkit-scrollbar-thumb:hover, #chatMessages::-webkit-scrollbar-thumb:hover, #emojiScroll::-webkit-scrollbar-thumb:hover, .spectators::-webkit-scrollbar-thumb:hover, #settingsPanel::-webkit-scrollbar-thumb:hover, #racersList::-webkit-scrollbar-thumb:hover { background: var(--c-faint); }
     .btn-send {
       padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 650;
     }
@@ -1477,6 +1482,8 @@
       /* 3 and 2 rows at the taller 31px row (see .spectators). */
       .spectators { max-height: 93px; }
       .roster[data-density="1"] .spectators { max-height: 62px; }
+      /* The chat's guaranteed share; a longer roster scrolls instead. */
+      .panel { min-height: max(160px, 40%); }
     }
 
     /* Where #tapHint sits. It has to cover the typing box exactly, and the
@@ -1581,6 +1588,12 @@
       #wpmStatValue { font-size: 18px; }
       #emojiBtn { font-size: 22px; padding: 5px 6px; }
       #settingsBtn { font-size: 19px; padding: 5px 6px; }
+      /* On narrow phones the name shortens so the gear stays on screen; below
+         350px there's no room for a readable one, so only the avatar stays. */
+      #identityBox { min-width: 0; }
+      #identityBox > * { flex-shrink: 0; }
+      #identityBox > #usernameDisplay { flex-shrink: 1; min-width: 0; }
+      @media (max-width: 350px) { #identityBox > #usernameDisplay { display: none; } }
 
       /* .layout anchors the sheet and its scrim, which are positioned against
          the race area rather than the viewport so neither ever covers the
@@ -1821,13 +1834,9 @@
         border-radius: 999px; background: var(--c-line2);
       }
       .sidebar-scroll { overflow: hidden; }
-      /* The roster no longer has a full column to itself, so it's capped and
-         scrolls rather than pushing the chat off the bottom of the sheet. The
-         cap is a MAX, not a fixed height: syncSidebarDensity collapses the
-         Watching list / trims the queue when the roster would overflow this,
-         which both avoids a cramped nested scroll and lets the shorter roster
-         hand the reclaimed height to the chat below (which takes the leftover). */
-      .roster { max-height: 42%; overflow-y: auto; }
+      /* The roster is capped so the chat keeps most of the sheet. A MAX, not a
+         fixed height: a short roster hands what it doesn't use to the chat. */
+      .roster { max-height: 42%; }
       .spectators { max-height: 85px; }
       .panel { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
 
@@ -1977,7 +1986,7 @@
       /* Chat view (the default): the log fills the sheet below the top
          row; the roster stands down. */
       .sidebar[data-sheet-view="chat"] .roster { display: none; }
-      /* Players view: the roster fills the sheet and scrolls as one list; the
+      /* Players view: the roster fills the sheet and the racer list scrolls; the
          chat panel stands down. The Watching group drops to just its header
          count (spectator list hidden) - the number is all this view wants. */
       .sidebar[data-sheet-view="players"] .panel { display: none; }
@@ -2497,19 +2506,19 @@
     html[data-theme="light"] #emojiScroll,
     html[data-theme="light"] .spectators,
     html[data-theme="light"] #settingsPanel,
-    html[data-theme="light"] .roster { scrollbar-color: var(--l-line2) transparent; }
+    html[data-theme="light"] #racersList { scrollbar-color: var(--l-line2) transparent; }
     html[data-theme="light"] .arena::-webkit-scrollbar-thumb,
     html[data-theme="light"] #chatMessages::-webkit-scrollbar-thumb,
     html[data-theme="light"] #emojiScroll::-webkit-scrollbar-thumb,
     html[data-theme="light"] .spectators::-webkit-scrollbar-thumb,
     html[data-theme="light"] #settingsPanel::-webkit-scrollbar-thumb,
-    html[data-theme="light"] .roster::-webkit-scrollbar-thumb { background: var(--l-line2); }
+    html[data-theme="light"] #racersList::-webkit-scrollbar-thumb { background: var(--l-line2); }
     html[data-theme="light"] .arena::-webkit-scrollbar-thumb:hover,
     html[data-theme="light"] #chatMessages::-webkit-scrollbar-thumb:hover,
     html[data-theme="light"] #emojiScroll::-webkit-scrollbar-thumb:hover,
     html[data-theme="light"] .spectators::-webkit-scrollbar-thumb:hover,
     html[data-theme="light"] #settingsPanel::-webkit-scrollbar-thumb:hover,
-    html[data-theme="light"] .roster::-webkit-scrollbar-thumb:hover { background: var(--l-faint); }
+    html[data-theme="light"] #racersList::-webkit-scrollbar-thumb:hover { background: var(--l-faint); }
   </style>
 
   <!--
@@ -3073,7 +3082,7 @@
         </div>
         <!-- Grows with its contents up to a few rows, then scrolls; the cap
              tightens - and the list collapses to just the header count above -
-             as the sidebar runs short on height. See .spectators and
+             before the racer list has to scroll. See .spectators and
              syncSidebarDensity. -->
         <ul id="spectatorsList" class="spectators"></ul>
       </div>
@@ -5430,6 +5439,18 @@
         if (em !== "default") rosterRacers.sort((a, b) => (a.place || Infinity) - (b.place || Infinity));
       }
 
+      // While the sidebar is showing live wpm, it ranks by it. Racers in the
+      // next race have none yet, so they stay below, in join order.
+      const rankByWpm = em !== "default" && state.phase === "racing";
+      if (rankByWpm) {
+        const ranked = orderByWpm(rosterRacers.filter((e) => !e.tag), `${room.roomId}:${state.quoteId}`);
+        rosterRacers.splice(0, Infinity, ...ranked, ...rosterRacers.filter((e) => e.tag));
+      } else {
+        wpmOrderRaceKey = null; // start from the real standings next time
+      }
+      const racerIds = rosterRacers.map((e) => e.sessionId);
+      const oldRowTops = rankByWpm ? racerRowTopsIfReordered(racerIds) : null;
+
       // Memoize the racer list only when its rows are final here (the "default"
       // per-racer-tracks mode, where no live stats go in the sidebar). In the
       // other modes augmentRacerRowsWithStats rewrites the rows with each tick's
@@ -5441,6 +5462,7 @@
       // it's never shown twice. The space override counts: when it demotes the
       // arena to the shared track, the stats belong in the sidebar again.
       if (em !== "default") augmentRacerRowsWithStats(racersList, rosterRacers, resultsMode);
+      slideRacerRows(racerIds, oldRowTops);
       fillNames(spectatorsList, spectators, "No one watching", peopleSignature(spectators));
       racerCountEl.textContent = rosterRacers.length;
       spectatorCountEl.textContent = spectators.length;
@@ -6122,6 +6144,7 @@
       }
       for (const person of people) {
         const li = document.createElement("li");
+        if (person.me) li.className = "me";
         if (person.emoji) {
           const emojiSpan = document.createElement("span");
           emojiSpan.textContent = person.emoji + " ";
@@ -6191,19 +6214,13 @@
       });
     }
 
-    // Adaptive sidebar density. The roster (racers, spectators) is
-    // fixed-size in the flex column and the chat below takes whatever height is
-    // left, so a crowded lobby - or the user zooming the page in, which shrinks
-    // the viewport in CSS pixels - can push the chat off the bottom entirely.
-    // Rather than fixed caps, the roster stands down in ordered stages until
-    // the chat clears CHAT_MIN_HEIGHT: the Watching list shrinks, then
-    // collapses to just its "Watching N" header count. We pick the ROOMIEST tier the chat can
-    // afford, so nothing is hidden until it has to be, and re-fit on every
-    // resize and whenever the roster's headcounts change. Desktop column only;
-    // the compact sheet has its own scrolling roster and stays at tier 0.
+    // Adaptive sidebar density. Racers, spectators and chat share the sidebar's
+    // height. The CSS guarantees the chat its share and lets the racer list
+    // scroll; this makes the Watching list give way first (fewer rows, then just
+    // its count), so racers only scroll once there's nothing else to trim.
+    // Re-fit on every resize and whenever the headcounts change.
     const rosterEl = sidebarEl.querySelector(".roster");
     const chatPanelEl = sidebarEl.querySelector(".panel");
-    const CHAT_MIN_HEIGHT = 160;
     let lastDensitySig = "";
 
     // data-density, roomiest to tightest: 3 spectator rows / 2 rows / count only
@@ -6214,32 +6231,15 @@
       rosterEl.dataset.density = String(i);
     }
 
-    // "Does the roster have room at the current tier?" - the stop condition for
-    // the density search, asked differently per layout because the two starve
-    // different things:
-    //  - Desktop column: the roster is fixed-size and the chat takes the
-    //    leftover, so room means the chat panel itself clears CHAT_MIN_HEIGHT.
-    //  - Compact sheet: the roster is a capped scroller (max-height) and the
-    //    chat below it is safe by construction, so room instead means the
-    //    roster fits its cap WITHOUT scrolling. Collapsing the Watching list
-    //    until it does both de-clutters the roster (no more
-    //    nested scroll) and hands the space it stops using back to the chat -
-    //    the cap is a max, not a fixed height, so a shorter roster grows chat.
+    // Whether every racer is visible without scrolling at the current tier.
     function densityFits() {
-      if (compactLayout.matches) {
-        return rosterEl.scrollHeight <= rosterEl.clientHeight + 2;
-      }
-      return chatPanelEl.offsetHeight >= CHAT_MIN_HEIGHT;
+      return racersList.scrollHeight <= racersList.clientHeight + 2;
     }
 
     function syncSidebarDensity() {
       if (!rosterEl || !chatPanelEl) return;
-      // Short-sheet two-view: the roster owns its whole view and scrolls as one
-      // list (the Watching list is collapsed to a count by the players-view
-      // CSS regardless), so there's nothing to trade for chat height and no
-      // reason to tighten - always the roomiest tier. The tier search still earns its keep everywhere else: the
-      // desktop column AND the stacked compact sheet, where a fixed roster and
-      // the chat below it really do share height (densityFits branches on which).
+      // The two-view short sheet gives the roster a whole view and never lists
+      // spectators there, so there's nothing to trim.
       if (twoViewSheet.matches) { applyDensityTier(0); return; }
       for (let i = 0; i < DENSITY_TIERS; i++) {
         applyDensityTier(i);
@@ -6419,6 +6419,91 @@
       }
 
       return displayOrder.map((id) => byId.get(id));
+    }
+
+    // --- Sidebar order by live wpm ---------------------------------------------
+    // The sidebar's version of the same calm. Wpm jitters constantly, so instead
+    // of a gap you must be faster than someone for WPM_HOLD_MS without a break
+    // before you may pass them. That's timed against everyone at once, not just
+    // the next row, so a fast typist far down climbs a row per step instead of
+    // waiting out the hold at each one.
+    const WPM_HOLD_MS = 2000;
+    const WPM_STEP_MS = 400;   // quiet period between steps
+    let wpmOrder = [];         // sessionIds, top to bottom
+    let wpmOrderRaceKey = null;
+    let wpmFasterSince = new Map(); // "faster|slower" sessionIds -> since when
+    let lastWpmStepAt = 0;
+
+    function orderByWpm(entries, raceKey) {
+      const byId = new Map(entries.map((e) => [e.sessionId, e]));
+      const now = Date.now();
+      if (raceKey !== wpmOrderRaceKey) {
+        // Join order at a race's start (everyone is at 0, the sort is stable);
+        // the real standings when this view appears mid-race.
+        wpmOrderRaceKey = raceKey;
+        wpmFasterSince = new Map();
+        lastWpmStepAt = now;
+        wpmOrder = entries.slice().sort((a, b) => b.wpm - a.wpm).map((e) => e.sessionId);
+      } else {
+        wpmOrder = wpmOrder.filter((id) => byId.has(id));
+        const known = new Set(wpmOrder);
+        for (const e of entries) if (!known.has(e.sessionId)) wpmOrder.push(e.sessionId);
+      }
+
+      // Rebuilt from the pairs that still hold, so a lost lead starts over.
+      const since = new Map();
+      for (const a of entries) for (const b of entries) {
+        if (a.wpm <= b.wpm) continue;
+        const key = `${a.sessionId}|${b.sessionId}`;
+        since.set(key, wpmFasterSince.get(key) ?? now);
+      }
+      wpmFasterSince = since;
+
+      if (now - lastWpmStepAt >= WPM_STEP_MS) {
+        for (let i = 0; i < wpmOrder.length - 1; i++) {
+          const [upper, lower] = [wpmOrder[i], wpmOrder[i + 1]];
+          const t = since.get(`${lower}|${upper}`);
+          if (t === undefined || now - t < WPM_HOLD_MS) continue;
+          wpmOrder[i] = lower;
+          wpmOrder[i + 1] = upper;
+          lastWpmStepAt = now;
+          i++; // nobody moves more than one row per step
+        }
+      }
+      return wpmOrder.map((id) => byId.get(id));
+    }
+
+    // Slides the sidebar rows to a new order. The rows are rebuilt on every
+    // patch, so a slide is remembered per racer and resumed on the new row.
+    const ROW_SLIDE_MS = 260;
+    let racerRowIds = [];            // whose row is where, as last rendered
+    const racerRowSlides = new Map(); // sessionId -> { dy, at }
+
+    // Call before rebuilding the list. Null unless the order is changing.
+    function racerRowTopsIfReordered(ids) {
+      if (reducedMotion.matches || racerRowIds.length !== ids.length) return null;
+      if (ids.every((id, i) => id === racerRowIds[i])) return null;
+      return new Map(racerRowIds.map((id, i) => [id, racersList.children[i].getBoundingClientRect().top]));
+    }
+
+    // Call after rebuilding it, with what the function above returned.
+    function slideRacerRows(ids, oldTops) {
+      racerRowIds = ids;
+      const now = Date.now();
+      if (oldTops) {
+        racerRowSlides.clear();
+        ids.forEach((id, i) => {
+          if (!oldTops.has(id)) return;
+          const dy = oldTops.get(id) - racersList.children[i].getBoundingClientRect().top;
+          if (Math.abs(dy) > 1) racerRowSlides.set(id, { dy, at: now });
+        });
+      }
+      for (const [id, { dy, at }] of racerRowSlides) {
+        const row = racersList.children[ids.indexOf(id)];
+        if (!row || now - at >= ROW_SLIDE_MS) { racerRowSlides.delete(id); continue; }
+        row.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }],
+                    { duration: ROW_SLIDE_MS, easing: "ease" }).currentTime = now - at;
+      }
     }
 
     // Progress bars + live wpm, rendered above the quote in the arena.
