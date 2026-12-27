@@ -4108,3 +4108,5 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   counts is the setting when the race ends. Client-only.
 - 2026-12-27: Tooltips have the site's own look (`#tooltip`). Set `title` as
   usual and it's picked up; a line break makes a smaller second line. Mouse only.
+- 2026-12-27: The header's WPM number uses the normal text color instead of teal,
+  like the big WPM readout. The calendar keeps teal for slower/faster.
