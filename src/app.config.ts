@@ -5,7 +5,7 @@
 import path from "path";
 import express from "express";
 import { defineServer, defineRoom, WebSocketTransport } from "colyseus";
-import { RaceRoom } from "./rooms/RaceRoom";
+import { RaceRoom, ROOM_CODE_PATTERN } from "./rooms/RaceRoom";
 
 // Dead-connection detection via ping/pong. This is the ONLY way we notice a
 // client that vanished ABRUPTLY (a crash, an incognito teardown, or - behind a
@@ -33,6 +33,9 @@ export const server = defineServer({
     // Exactly one instance ever exists (see RaceRoom's onCreate and index.ts),
     // so joinOrCreate always lands everyone in the same lobby.
     race_room: defineRoom(RaceRoom),
+    // One instance per code: joinOrCreate opens the room, or joins it if it's
+    // already open.
+    private_room: defineRoom(RaceRoom).filterBy(["code"]),
   },
   // Serves client/index.html on the same host/port as the game server, so
   // the deployed site is one process/one URL: no separate static host, and
@@ -51,6 +54,13 @@ export const server = defineServer({
         RaceRoom.handleLeaveBeacon(String(q.roomId), String(q.sessionId), String(q.token));
       }
       res.sendStatus(204);
+    });
+    // Private room links. Same page as the lobby; the client reads the code from
+    // the URL. Anything that isn't a valid code goes to the lobby.
+    app.get("/r/:code", (req, res) => {
+      if (!ROOM_CODE_PATTERN.test(req.params.code.toLowerCase())) return res.redirect("/");
+      res.setHeader("Cache-Control", "no-cache");
+      res.sendFile(path.join(__dirname, "..", "client", "index.html"));
     });
     // Never let the browser serve a stale index.html: the client is the whole
     // app, and shipping fixes is pointless if an old cached copy is what runs.

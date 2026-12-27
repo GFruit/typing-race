@@ -1367,24 +1367,24 @@
     /* --- Keys: every button that does something --------------------------------
        A flat top with a solid side below it. Pressing sinks the key by the same
        distance the side shrinks. Neutral by default; crimson for the actions
-       that matter: Play (until you're in - data-racing), Send, and the admin
+       that matter: Play (until you're in - data-racing), Send, Create room, and the admin
        panel's main buttons. */
-    .btn, .btn-send, .test-buttons button {
+    .btn, .btn-send, .btn-corner, .test-buttons button {
       --lip: rgb(var(--k-lip)); --travel: 3px;
       border: 0; cursor: pointer; background: var(--k-key); color: var(--k-key-ink);
       box-shadow: 0 var(--travel) 0 var(--lip);
       transition: transform .06s ease-out, box-shadow .06s ease-out, filter .15s ease-out;
     }
-    .btn:not([data-racing="1"]), .btn-send, .test-buttons button:not(.secondary) {
+    .btn:not([data-racing="1"]), .btn-send, .btn-corner, .test-buttons button:not(.secondary) {
       --lip: var(--k-accent-lip);
       background: var(--c-accent); color: var(--c-on-accent);
     }
-    :is(.btn, .btn-send, .test-buttons button):not(:disabled):hover { filter: brightness(1.07); }
-    :is(.btn, .btn-send, .test-buttons button):not(:disabled):active {
+    :is(.btn, .btn-send, .btn-corner, .test-buttons button):not(:disabled):hover { filter: brightness(1.07); }
+    :is(.btn, .btn-send, .btn-corner, .test-buttons button):not(:disabled):active {
       transform: translateY(calc(var(--travel) - 1px)); box-shadow: 0 1px 0 var(--lip); filter: none;
     }
     @media (prefers-reduced-motion: reduce) {
-      .btn, .btn-send, .test-buttons button { transition: none; }
+      .btn, .btn-send, .btn-corner, .test-buttons button { transition: none; }
     }
 
     /* The Play button. Size and corners come from its container: #statusSlot or
@@ -1468,6 +1468,37 @@
     @media (prefers-reduced-motion: no-preference) {
       .auto-join[aria-checked="true"] .ac-icon { transform: rotate(360deg); }
     }
+
+    /* "Create room": the page's second action after Play. In the header above the
+       race view, just left of the sidebar (320px, plus the arena's 24px padding).
+       Hidden while you're in a race, so it can't be hit by accident. */
+    .btn-corner {
+      position: absolute; right: 344px; top: 0; bottom: 0; margin: auto 0; height: fit-content;
+      display: flex; align-items: center; gap: 7px;
+      padding: 8px 13px; border-radius: 8px; font-size: 14px; font-weight: 650;
+    }
+    .btn-corner[hidden] { display: none; }
+    .btn-corner:focus-visible { outline: 2px solid var(--c-info); outline-offset: 2px; }
+    /* Compact layouts have no room in the header: icon only, in the panel's
+       top-right corner. */
+    .stage > .btn-corner { top: 12px; right: 12px; bottom: auto; z-index: 1; padding: 8px 10px; }
+    .stage > .btn-corner span { display: none; }
+
+    /* In the lobby the sidebar's top row holds Auto-join. In a private room
+       (html[data-room]) everyone is always in, so it holds the invite link and
+       the way back to the lobby instead. */
+    #copyLinkBtn, #leaveRoomBtn, html[data-room] #autoJoinBtn, html[data-room] #createRoomBtn { display: none; }
+    html[data-room] #copyLinkBtn { display: flex; }
+    html[data-room] #leaveRoomBtn { display: grid; }
+    .side-icon {
+      display: grid; place-items: center; flex-shrink: 0;
+      width: 32px; height: 30px; padding: 0;
+      border: 0; border-radius: 8px; background: transparent;
+      color: var(--c-strip-ink); cursor: pointer;
+      transition: background .18s ease, color .18s ease;
+    }
+    .side-icon:hover { background: var(--c-hover); color: var(--c-ink3); }
+    .side-icon:focus-visible { outline: 2px solid var(--c-info); outline-offset: -2px; }
 
     /* Roster block: "Racers" (in join order, matching the race tracks) then
        "Watching". Sized by its contents until that would leave the chat below
@@ -2386,6 +2417,8 @@
     }
     html[data-theme="light"] .auto-join:hover:not(:disabled) { background: var(--l-inset); color: var(--l-ink); }
     html[data-theme="light"] .auto-join[aria-checked="true"] { color: var(--l-ink); }
+    html[data-theme="light"] .side-icon { color: var(--l-soft); }
+    html[data-theme="light"] .side-icon:hover { background: var(--l-inset); color: var(--l-ink); }
 
 
     /* Sidebar collapse controls, light theme. */
@@ -2761,6 +2794,16 @@
          setConnectionStatus), and the room id / racer count that used to be
          here are gone: the count is the sidebar's "Racers 3 / 5" row, and the
          room id was only ever dev/QA visibility. -->
+    <!-- Compact layouts move this into the typing panel (see placeJoinButton). -->
+    <button id="createRoomBtn" class="btn-corner" type="button" aria-label="Create a private room"
+            title="Create a private room&#10;Invite people with a link">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+        <circle cx="9" cy="7" r="4"/>
+        <path d="M19 8v6M22 11h-6"/>
+      </svg>
+      <span>Create room</span>
+    </button>
     <div id="identityBox">
       <!-- Today's average WPM, immediately left of your avatar. A floating +/-
            badge and a colour pulse fire whenever a fresh result moves it.
@@ -3227,6 +3270,20 @@
           <span class="ac-label">Auto-join</span>
           <span class="switch" aria-hidden="true"></span>
         </button>
+        <!-- Private room only. -->
+        <button id="copyLinkBtn" class="auto-join" type="button">
+          <svg class="ac-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/>
+            <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>
+          </svg>
+          <span id="copyLinkLabel" class="ac-label" aria-live="polite">Copy room link</span>
+        </button>
+        <button id="leaveRoomBtn" class="side-icon" type="button" aria-label="Back to the public lobby" title="Back to the public lobby">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>
+            <path d="M9 21v-8h6v8"/>
+          </svg>
+        </button>
         <!-- Short-sheet only: an icon button at the right of this
              always-visible top row that flips the sheet between its chat view
              and its players view. Icon shows the DESTINATION - a people icon
@@ -3344,6 +3401,12 @@
     // this file) and once deployed (one process, one URL, no CORS/mixed-content
     // setup needed). Colyseus upgrades http(s) origins to ws(s) automatically.
     const ENDPOINT = window.location.origin;
+
+    // The private room this page is for, from its link (/r/<code>), or null in
+    // the public lobby. Fixed for the life of the page: going to a room and back
+    // are ordinary page loads.
+    const roomCode = (location.pathname.match(/^\/r\/([a-z0-9]+)\/?$/i) || [])[1]?.toLowerCase() || null;
+    if (roomCode) document.documentElement.dataset.room = "1";
     // Mirrors RaceRoom.ts's JOIN_CUTOFF_SECONDS. The server decides; this only
     // lets the join button say up front which race a click gets you into - the
     // one being counted down to, or the one after it.
@@ -3993,6 +4056,7 @@
     // --- Elements -------------------------------------------------------------
     const joinBtn    = document.getElementById("joinBtn");
     const joinBtnLabel = document.getElementById("joinBtnLabel");
+    const createRoomBtn = document.getElementById("createRoomBtn");
     const racersList = document.getElementById("racersList");
     const spectatorsList = document.getElementById("spectatorsList");
     const racerCountEl = document.getElementById("racerCount");
@@ -4567,8 +4631,11 @@
     function placeJoinButton() {
       if (compactLayout.matches) {
         if (joinBtn.parentElement !== mobileBar) mobileBar.prepend(joinBtn);
-      } else if (joinBtn.parentElement !== statusSlot) {
-        statusSlot.append(joinBtn); // after the banner/readout
+        if (createRoomBtn.parentElement !== stageEl) stageEl.prepend(createRoomBtn);
+      } else {
+        if (joinBtn.parentElement !== statusSlot) statusSlot.append(joinBtn); // after the banner/readout
+        const identityBox = document.getElementById("identityBox");
+        if (createRoomBtn.nextElementSibling !== identityBox) identityBox.before(createRoomBtn);
       }
     }
 
@@ -4760,16 +4827,9 @@
     // own character then lands in the freshly focused input on its own, so we
     // neither preventDefault nor re-inject it (either would drop or double it).
     document.addEventListener("keydown", (e) => {
-      // Touch never auto-focuses anything (a keyboard with no tap behind it is
-      // worse than useless), and a real keyboard drives the race box while
-      // racing OR warming up during the countdown - those keystrokes are the
-      // race's, not chat's.
-      if (isTouchMode() || raceInputLive || raceInputWarmup) return;
       // Not a plain character: modifiers are shortcuts, and Enter/Backspace/Tab/
       // arrows (key.length !== 1) must keep their normal meaning.
       if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
-      // The composer has to actually be available (it's hidden mid-race).
-      if (chatForm.dataset.hidden === "1") return;
       const el = document.activeElement;
       // Another text field already owns the keyboard - the chat box itself, or a
       // popover's field (settings name, emoji search) - so never hijack from one.
@@ -4783,6 +4843,14 @@
       // "type anywhere to chat" should do (this is what let a click on Join
       // swallow your next keystrokes instead of starting a chat message).
       if (e.key === " " && el && el !== document.body) return;
+      // While racing (or warming up) the keystroke is the race's, not chat's. The
+      // box normally has focus already; this is for PCs that report themselves as
+      // touchscreens (see isTouchMode), where render() leaves it unfocused until a
+      // mouse has been seen.
+      if (raceInputLive || raceInputWarmup) { typeInput.focus(); return; }
+      // Touch never auto-focuses the chat (a keyboard with no tap behind it is
+      // worse than useless), and the composer has to be available.
+      if (isTouchMode() || chatForm.dataset.hidden === "1") return;
       chatInput.focus();
     });
 
@@ -5684,7 +5752,9 @@
     // ever be reused by *this tab* refreshing, never by a second tab opened
     // with the same name - each tab gets its own sessionStorage, so there's
     // no risk of two tabs fighting over one session/token.
-    const RECONNECT_TOKEN_KEY = "typingRace.reconnectionToken";
+    // Kept apart per room, so going from the lobby to a room in the same tab
+    // can't resume the lobby session instead.
+    const RECONNECT_TOKEN_KEY = "typingRace.reconnectionToken" + (roomCode ? "." + roomCode : "");
 
     // Wires up a freshly-joined room object (first connect or a reconnect): save
     // its token, mark us connected, and start rendering its state. Reassigns the
@@ -5776,10 +5846,12 @@
           }
         }
 
-        // Otherwise join as a fresh session. There's only one lobby (see
-        // RaceRoom.ts), so this always lands back in the same place.
+        // Otherwise join as a fresh session. There's only one lobby, and one room
+        // per code (see RaceRoom.ts), so this always lands back in the same place.
         if (!initialRoom) {
-          initialRoom = await client.joinOrCreate("race_room", opts);
+          initialRoom = roomCode
+            ? await client.joinOrCreate("private_room", { ...opts, code: roomCode })
+            : await client.joinOrCreate("race_room", opts);
         }
 
         attachRoom(initialRoom);
@@ -6061,6 +6133,7 @@
       // .btn CSS): racing tucks it into the corner; watching a countdown puts
       // it beside the number.
       joinBtn.dataset.state = iAmRacing ? "racing" : "idle";
+      createRoomBtn.hidden = iAmIn;
       statusSlot.dataset.cta = (state.phase === "countdown" && !iAmRacing) ? "row" : "";
       // Nothing about my status goes in the header: the button above says it
       // (Play! / Spectate / ...), my name is in the identity box,
@@ -9178,6 +9251,35 @@
       localStorage.setItem(AUTO_JOIN_KEY, autoJoin ? "1" : "0");
       applyAutoJoinUi();
       if (room) room.send("setAutoRace", { on: autoJoin });
+    };
+
+    // Private rooms (see roomCode). A room exists as soon as someone opens its
+    // link, so creating one is just going to a new code.
+    function newRoomCode() {
+      const chars = "abcdefghjkmnpqrstuvwxyz23456789"; // no look-alikes (i/l/1, o/0)
+      let code = "";
+      while (code.length < 6) {
+        const n = crypto.getRandomValues(new Uint8Array(1))[0] & 31;
+        if (n < chars.length) code += chars[n];
+      }
+      return code;
+    }
+    createRoomBtn.onclick = () => location.assign("/r/" + newRoomCode());
+    document.getElementById("leaveRoomBtn").onclick = () => location.assign("/");
+
+    const copyLinkLabel = document.getElementById("copyLinkLabel");
+    let copyLinkTimer = 0;
+    document.getElementById("copyLinkBtn").onclick = async () => {
+      const link = `${location.origin}/r/${roomCode}`;
+      try {
+        await navigator.clipboard.writeText(link);
+      } catch (e) {
+        prompt("Copy this link:", link); // clipboard blocked by the browser
+        return;
+      }
+      copyLinkLabel.textContent = "Link copied";
+      clearTimeout(copyLinkTimer);
+      copyLinkTimer = setTimeout(() => { copyLinkLabel.textContent = "Copy room link"; }, 2000);
     };
 
     // Track display picker (Settings): "default" (a stacked track per racer,

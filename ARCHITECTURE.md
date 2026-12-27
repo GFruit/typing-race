@@ -38,6 +38,11 @@ race state and stats; clients only send *intents* (e.g. "I want to race",
   Opened at server start (`index.ts`), kept open while empty, and
   `RaceRoom.onCreate` refuses a second, so `joinOrCreate` always puts everyone
   together.
+- **Private rooms**: the same `RaceRoom` class registered as `private_room`, one
+  per code, reached at `/r/<code>`. Joining a code opens the room if nobody is in
+  it, and it closes when empty, so links never go dead. Everyone is in the race:
+  arriving opts you in and finishing keeps you in; only Spectate or going AFK
+  takes you out, until you press Play.
 - **RaceState** (the synchronized state, in `schema/RaceState.ts`):
   - `phase: string`, room lifecycle: `"waiting" | "countdown" | "racing" | "finished"`.
   - `countdown: number`, reused for two waits: seconds until the race starts
@@ -123,6 +128,7 @@ import { RaceRoom } from "./rooms/RaceRoom";
 export const server = defineServer({
   rooms: {
     race_room: defineRoom(RaceRoom),
+    private_room: defineRoom(RaceRoom).filterBy(["code"]),
   },
 });
 ```
@@ -174,6 +180,12 @@ The scaffold may instead generate the older `@colyseus/tools` style with
         holds and the race queue removed.
   - [x] Layout for a crowded lobby: a scrolling racer list, checked with 10-20
         bots on desktop and phone.
+- [ ] **Private rooms** (for streamers and friend groups).
+  - [x] Create and join by link, with everyone automatically in the race.
+  - [ ] Host: only they start the race; keeps the role through a refresh.
+  - [ ] Load test with hundreds of real connections; a racer list that works at
+        that size.
+  - [ ] Moderation: kick players, turn chat off.
 - [x] **Step 6: Mobile.** A compact layout for phones (client-only, no server
       or schema changes). The wide layout is deliberately untouched - see the
       Status log entry for the breakpoint and what it rearranges.
@@ -4115,3 +4127,15 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   up to 100 MB) in original quality; only still pictures over 3840px are scaled
   down. `typingRace.bgImage` keeps a small preview for the first paint. Before,
   pictures were cut to 1920px and large GIFs were lost on reload. Client-only.
+- 2026-12-27: Private rooms, first step: create one and join by link (see Core
+  model). "Create room" sits in the header, just left of the sidebar, until you join a
+  race: red like Play but smaller, so a first-time visitor finds it. Compact
+  layouts show only its icon, in the typing panel's top-right corner. Inside
+  a room the sidebar's top row holds "Copy room link" and the way back to the lobby instead.
+  Moving between the two is a normal page load. Races still start by themselves
+  until the host step is built.
+  - The reconnect token is stored per room, so opening a room in the lobby's tab
+    can't resume the lobby session.
+  - Typing during a race now always reaches the typing box. On PCs that report
+    themselves as touchscreens it only got focus after a mouse movement, which
+    someone arriving by link may never make.

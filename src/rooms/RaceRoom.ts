@@ -59,7 +59,7 @@
  *     identity, not about exempting you from the race's own idle handling.
  *
  * One lobby (this file, added on top):
- *   - There is exactly ONE RaceRoom, shared by everyone, with no racer limit.
+ *   - There is exactly ONE public lobby, shared by everyone, with no racer limit.
  *     It's opened at server start (see index.ts), stays open while empty, and
  *     onCreate refuses to make a second. This replaced capped rooms with
  *     matchmaking, merging, lobby switching, seat holds and a waiting list:
@@ -77,6 +77,13 @@
  *     settles back to "waiting".
  *   - `countRacers()` counts "racing" only, so a queued player can never start
  *     or sustain a race they aren't in.
+ *
+ * Private rooms (this file, added on top): the same class, registered a second
+ * time as "private_room" (see `isPrivate`).
+ *   - Reached by link (/r/<code>). Joining a code nobody is in opens that room,
+ *     and it closes when the last player leaves, so a link never goes dead.
+ *   - Everyone is in the race: arriving opts you in, and finishing keeps you in.
+ *     Only pressing Spectate or going AFK takes you out, until you press Play.
  */
 import { Room, Client, CloseCode } from "colyseus";
 import { Delayed } from "@colyseus/timer";
@@ -212,9 +219,17 @@ const BOT_WOBBLE_PERIOD_MS = 4000;
 // they don't all leave the line on the same frame.
 const BOT_MAX_START_DELAY_MS = 1200;
 
+// Private room codes, as they appear in the link. The client makes them up (see
+// client/index.html's newRoomCode).
+export const ROOM_CODE_PATTERN = /^[a-z0-9]{4,16}$/;
+
 export class RaceRoom extends Room {
-  // The one lobby (see the "One lobby" note at the top).
-  private static lobby: RaceRoom | null = null;
+  // Every open room, by roomId.
+  private static open = new Map<string, RaceRoom>();
+
+  // Set once in onCreate. False for the public lobby.
+  private isPrivate = false;
+  private code = "";
 
   // The synchronized state. Do NOT reassign this later; always mutate it
   // (e.g. this.state.players.set(...)), never `this.state = ...`.
@@ -265,12 +280,20 @@ export class RaceRoom extends Room {
   private autoRaceSessions = new Set<string>();
 
   onCreate(options: any) {
-    // Clients can ask Colyseus for a new room directly, so this is enforced
-    // here rather than assumed.
-    if (RaceRoom.lobby) throw new Error("There is only one lobby.");
-    RaceRoom.lobby = this;
-    // Stay open while empty: the next visitor joins this same room.
-    this.autoDispose = false;
+    this.isPrivate = this.roomName === "private_room";
+    // Clients can ask Colyseus for a new room directly, so these are enforced
+    // here rather than assumed: one lobby, and one room per code.
+    const others = [...RaceRoom.open.values()];
+    if (this.isPrivate) {
+      this.code = String(options?.code ?? "");
+      if (!ROOM_CODE_PATTERN.test(this.code)) throw new Error("Invalid room code.");
+      if (others.some((r) => r.code === this.code)) throw new Error("That room is already open.");
+    } else {
+      if (others.some((r) => !r.isPrivate)) throw new Error("There is only one lobby.");
+      // Stay open while empty: the next visitor joins this same room.
+      this.autoDispose = false;
+    }
+    RaceRoom.open.set(this.roomId, this);
     this.state.phase = "waiting";
     this.assignNewQuote();
     console.log("[RaceRoom] created:", this.roomId);
@@ -299,12 +322,7 @@ export class RaceRoom extends Room {
       // would re-stamp slotOrder and jump them to the back of the list.
       if (player.status !== "watching") return;
 
-      // A live race, a results screen, or a countdown too far along to join all
-      // mean "you're in the next one".
-      player.status = this.acceptsNewRacers() ? "racing" : "queued";
-      // Stamped on opting in, not when a "queued" player is later promoted, so
-      // the order is always who opted in first.
-      player.slotOrder = this.nextSlotOrder++;
+      this.optIn(player);
       this.onRosterChanged();
     },
 
@@ -572,13 +590,13 @@ export class RaceRoom extends Room {
     // botSim is already keyed by this same id (see makeBotPlayer), so the
     // ticker - which reads by sessionId - finds it directly.
     this.state.players.set(sessionId, p);
-    this.postSystemMessage(`${p.name} joined the lobby.`, p.clientId, false);
+    this.postSystemMessage(`${p.name} joined the ${this.placeName}.`, p.clientId, false);
   }
 
   /** Fully removes a bot: synced entry, registry, and all per-race scratch maps. */
   private removeBot(sessionId: string) {
     const p = this.state.players.get(sessionId);
-    if (p) this.postSystemMessage(`${p.name} left the lobby.`, p.clientId, true);
+    if (p) this.postSystemMessage(`${p.name} left the ${this.placeName}.`, p.clientId, true);
     this.state.players.delete(sessionId);
     this.botSessions.delete(sessionId);
     this.botSim.delete(sessionId);
@@ -716,6 +734,11 @@ export class RaceRoom extends Room {
     if (anyFinishedNow && this.allRacersFinished()) this.endRace();
   }
 
+  /** A private room only lets in people who know its code. */
+  onAuth(_client: Client, options: { code?: string }) {
+    return !this.isPrivate || options?.code === this.code;
+  }
+
   onJoin(client: Client, options: { name?: string; clientId?: string; emoji?: string; autoRace?: boolean }) {
     const player = new Player();
     // The auto-join preference lives client-side (localStorage) and is sent
@@ -732,7 +755,9 @@ export class RaceRoom extends Room {
     // Falls back to the sessionId if the client didn't send one; that only
     // degrades how its joins/leaves are announced.
     player.clientId = (options?.clientId || client.sessionId).toString().slice(0, 64);
-    // Everyone arrives as a spectator (Player.status's default).
+    // In the lobby everyone arrives as a spectator (Player.status's default); in
+    // a private room everyone arrives as a racer.
+    if (this.isPrivate) this.optIn(player);
     this.state.players.set(client.sessionId, player);
 
     // One browser tab must never appear twice. A tab that comes back as a new
@@ -750,10 +775,12 @@ export class RaceRoom extends Room {
         // Undefined if that session had already dropped.
         this.clients.find((c) => c.sessionId === sessionId)?.leave(CloseCode.CONSENTED);
       }
-      if (stale.length) this.onRosterChanged(); // it may have been racing
     }
 
-    this.postSystemMessage(`${player.name} joined the lobby.`, player.clientId, false);
+    this.postSystemMessage(`${player.name} joined the ${this.placeName}.`, player.clientId, false);
+    // A private room's arrival may start a race, and a dropped duplicate may have
+    // been in one.
+    this.onRosterChanged();
     console.log(`[RaceRoom] ${player.name} joined, ${this.state.players.size} online`);
   }
 
@@ -796,7 +823,7 @@ export class RaceRoom extends Room {
     // reconnection window (see onDrop) elapses without them coming back.
     const player = this.state.players.get(client.sessionId);
     // Already gone if onJoin dropped it as a stale duplicate.
-    if (player) this.postSystemMessage(`${player.name} left the lobby.`, player.clientId, true);
+    if (player) this.postSystemMessage(`${player.name} left the ${this.placeName}.`, player.clientId, true);
     this.state.players.delete(client.sessionId);
     // Forget their auto-join preference for this room; a returning client
     // re-asserts it on its next join (see onJoin).
@@ -816,8 +843,23 @@ export class RaceRoom extends Room {
     this.wpmTicker?.clear();
     this.raceTimeoutTimer?.clear();
     this.botTicker?.clear();
-    if (RaceRoom.lobby === this) RaceRoom.lobby = null;
+    RaceRoom.open.delete(this.roomId);
     console.log("[RaceRoom] disposed:", this.roomId);
+  }
+
+  /** What chat announcements call this room. */
+  private get placeName(): string {
+    return this.isPrivate ? "room" : "lobby";
+  }
+
+  /** Puts a player in the race being set up, or in the next one if it's too late. */
+  private optIn(player: Player) {
+    // A live race, a results screen, or a countdown too far along to join all
+    // mean "you're in the next one".
+    player.status = this.acceptsNewRacers() ? "racing" : "queued";
+    // Stamped on opting in, not when a "queued" player is later promoted, so
+    // the order is always who opted in first.
+    player.slotOrder = this.nextSlotOrder++;
   }
 
   /** Re-evaluate the phase after a join/leave/status change. */
@@ -1071,6 +1113,7 @@ export class RaceRoom extends Room {
    * Called once, when the results countdown ends (see startResultsCountdown).
    */
   private demoteFinishedRacers() {
+    if (this.isPrivate) return; // everyone stays in
     this.state.players.forEach((p, sessionId) => {
       if (p.status !== "racing") return;
       if (this.isBot(sessionId) || this.autoRaceSessions.has(sessionId)) return;
@@ -1103,8 +1146,8 @@ export class RaceRoom extends Room {
    * at all, so it still falls back to ping-timeout + the longer grace.
    */
   static handleLeaveBeacon(roomId: string, sessionId: string, token: string): void {
-    const room = RaceRoom.lobby;
-    if (!room || room.roomId !== roomId) return;
+    const room = RaceRoom.open.get(roomId);
+    if (!room) return;
     const client = room.clients.find((c) => c.sessionId === sessionId);
     if (!client) return;
     // The client's `room.reconnectionToken` joins the raw token with the roomId
