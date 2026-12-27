@@ -27,6 +27,7 @@ race state and stats; clients only send *intents* (e.g. "I want to race",
 │  ├─ index.ts         entry point (generated; usually untouched)
 │  └─ rooms/
 │     ├─ RaceRoom.ts   the room logic (join/leave, message handlers)
+│     ├─ raceGroup.ts  which racers each player sees in a race of more than 10
 │     └─ schema/
 │        └─ RaceState.ts   the SYNCHRONIZED state (players, phase)
 └─ client/
@@ -41,8 +42,8 @@ race state and stats; clients only send *intents* (e.g. "I want to race",
 - **Private rooms**: the same `RaceRoom` class registered as `private_room`, one
   per code, reached at `/r/<code>`. Joining a code opens the room if nobody is in
   it, and it closes when empty, so links never go dead. Everyone is in the race:
-  arriving opts you in and finishing keeps you in; only Spectate or going AFK
-  takes you out, until you press Play.
+  arriving opts you in and finishing keeps you in; only Spectate takes you out,
+  until you press Play. Going AFK only costs you the current race.
   - Only the host (`RaceState.hostId`) starts races (`"startRace"`), and results
     stay up until they do. The host is whoever created the room: `POST /rooms`
     hands out a secret key plus the code derived from it, so the server can
@@ -69,6 +70,12 @@ race state and stats; clients only send *intents* (e.g. "I want to race",
     (for "is this me" styling), `name`, `text`, `sentAt`. Sanitized the same
     way as player names (trim, cap at 200 chars, empty ignored). Always
     available regardless of `phase`; it's cosmetic, not part of the race.
+  - `grouped: boolean`, true from the start of a race with more than 10 racers
+    until the room is `"waiting"` again. The server then sends each client a small
+    `"group"` message 5 times a second: which racers to list and which rivals get
+    a live caret (`raceGroup.ts`), with their numbers.
+  - `bigRace: boolean`, the same above 100 racers. `Player.progress`/`wpm` are then
+    only synced once a racer is done, so live ones only come with `"group"`.
 - **Player**:
   - `name: string`. Set on join from the client-supplied name (see
     `joinOrCreate` options), and changeable any time via the `"setName"`
@@ -100,8 +107,8 @@ race state and stats; clients only send *intents* (e.g. "I want to race",
     has. Deliberately NOT cleared on the way back to `"watching"`, so an AFK
     dropout's leaderboard row keeps its position. Clients order both the sidebar
     racer list and the race tracks by it.
-  - `afk: boolean`, true if the server auto-moved this player to `"watching"`
-    for going idle mid-race (no `"typeProgress"` for INACTIVITY_TIMEOUT_MS).
+  - `afk: boolean`, true if the server took this player out of the race for
+    going idle, to `"watching"` or, in a private room, `"queued"` (no `"typeProgress"` for INACTIVITY_TIMEOUT_MS).
     Reset false at the start of every race. Lets clients keep their
     leaderboard row in place (tagged "AFK") instead of it vanishing and
     reshuffling the rest of the list.
@@ -189,7 +196,7 @@ The scaffold may instead generate the older `@colyseus/tools` style with
 - [ ] **Private rooms** (for streamers and friend groups).
   - [x] Create and join by link, with everyone automatically in the race.
   - [x] Host: only they start the race; keeps the role through a refresh.
-  - [ ] Load test with hundreds of real connections; a racer list that works at
+  - [x] Load test with hundreds of real connections; a racer list that works at
         that size.
   - [ ] Moderation: kick players, turn chat off. Also stop sharing `clientId` with
         everyone: joining with someone else's kicks them out.
@@ -4151,3 +4158,25 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   else sees who they're waiting for. The host can spectate and still start races;
   "Join race" then stands beside "Start race". A host who went AFK is put back in by
   starting (`RaceState.hostAfk`).
+- 2026-12-27: Races with more than 10 racers, in the lobby too, no longer show
+  everyone everywhere, so an average typist sees a race they can win:
+  - Text: live carets only for your 5 rivals, the racers closest to your speed (the
+    5 fastest if you're watching). Picked once, 4 seconds in, and kept for the whole
+    race: re-picking them every second made the carets flicker.
+  - Sidebar list: the top 3 plus the people around you, or the top 10 if you're
+    watching. Re-ranked once a second; people near you stay for a while. "All
+    tracks" still lists everyone. Before the race everyone is listed too.
+  - Track: everyone. Above 100 racers only your rivals and the top 3.
+  - Results: "#24 of 46, faster than 22 players" under your WPM; "faster than" is
+    left out near the bottom.
+- 2026-12-27: The page is sent compressed (590 KB -> 185 KB), once per version.
+- 2026-12-27: Load test: one room on a desktop PC, everyone typing, no failed joins
+  or drops. At 100 players everything is still synced to everyone: about 15% of one
+  core, 7 KB/s per player, 60 fps. At 300 (`bigRace`) it's about 1 KB/s and 60
+  fps; syncing everything there took 19 KB/s and dropped the browser to 19 fps. Not
+  yet measured on Render.
+- 2026-12-27: Going AFK in a private room only costs you that race: you're put in
+  the next one (`"queued"`) instead of out until you press Play, so a viewer who
+  looks away for a moment isn't out for the rest of the stream. Someone who is
+  really gone drops out again 10 seconds into each race. The lobby is unchanged.
+  This covers the AFK host too, so `RaceState.hostAfk` is gone.

@@ -55,8 +55,8 @@ export class Player extends Schema {
   @type("number") place: number = 0;
 
   /**
-   * True if the server auto-moved this player to "watching" for going idle
-   * mid-race (see RaceRoom's INACTIVITY_TIMEOUT_MS). Reset false at the start
+   * True if the server took this player out of the race for going idle: to
+   * "watching" in the lobby, to "queued" in a private room (see RaceRoom's INACTIVITY_TIMEOUT_MS). Reset false at the start
    * of every race. Lets clients keep showing their leaderboard row (tagged
    * "AFK" instead of wpm) rather than have it disappear and reshuffle the
    * rest of the list.
@@ -157,10 +157,17 @@ export class RaceState extends Schema {
   @type("string") hostId: string = "";
 
   /**
-   * True while the host is out of the race because they went AFK, as opposed to
-   * choosing to spectate. Starting a race then puts them back in.
+   * True from the start of a race with more than a few racers until the room
+   * returns to "waiting". Clients then list only some of them, and draw live carets
+   * only for their rivals, as told by "group" messages (see RaceRoom's sendGroups).
    */
-  @type("boolean") hostAfk: boolean = false;
+  @type("boolean") grouped: boolean = false;
+
+  /**
+   * Same, for a race with a great many racers (always `grouped` too). Player.progress and wpm are then only synced once a racer is done;
+   * live ones come with the "group" messages.
+   */
+  @type("boolean") bigRace: boolean = false;
 
   /** Everyone currently connected, keyed by their Colyseus sessionId. */
   @type({ map: Player }) players = new MapSchema<Player>();

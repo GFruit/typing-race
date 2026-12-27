@@ -92,7 +92,21 @@ import { createHash, randomBytes } from "crypto";
 import { Room, Client, CloseCode } from "colyseus";
 import { Delayed } from "@colyseus/timer";
 import { RaceState, Player, ChatMessage } from "./schema/RaceState";
+import { Encoder } from "@colyseus/schema";
 import { QUOTES } from "./quotes";
+import { pickGroup, pickRivals } from "./raceGroup";
+
+// Room for the full state of a room with hundreds of players (the default is 8 KB).
+Encoder.BUFFER_SIZE = 64 * 1024;
+
+// More racers than this: see RaceState.grouped and RaceState.bigRace.
+const GROUPED_ABOVE = 10;
+const BIG_RACE_ABOVE = 100;
+// How far into a race everyone's rivals are picked: speeds have to settle first.
+const RIVALS_AFTER_MS = 4000;
+const GROUP_SEND_MS = 200;
+// Ranks and groups change once per this many sends, so rows don't jump around.
+const SENDS_PER_RANKING = 5;
 
 const COUNTDOWN_SECONDS = 10;
 // A curated pool of racer avatars, used for two things: the random avatar
@@ -283,6 +297,13 @@ export class RaceRoom extends Room {
   private correctCharsBySession = new Map<string, number>();
   private lastActivityBySession = new Map<string, number>();
   private nextPlace = 1;
+  // Grouped races only: who is where, and which racers each session is shown.
+  private groupTimer: Delayed | null = null;
+  private groupSends = 0;
+  private raceOrder: string[] = [];
+  private rankBySession = new Map<string, number>(); // 0 = first
+  private groupBySession = new Map<string, string[]>();
+  private rivalsBySession = new Map<string, string[]>(); // kept for the whole race
   // Hands out Player.slotOrder: bumped every time someone opts into racing,
   // so the stamps read as "who opted in first". Never reset -
   // it's an ordering key, not a count, and reusing a number would let a new
@@ -333,7 +354,6 @@ export class RaceRoom extends Room {
       if (!player) return; // unknown client, ignore
 
       const wantsToRace = !!payload?.racing;
-      if (client.sessionId === this.state.hostId) this.state.hostAfk = false; // they decided
 
       // Backing out is always allowed, from a live race or from the next one.
       if (!wantsToRace) {
@@ -354,10 +374,6 @@ export class RaceRoom extends Room {
     startRace: (client: Client) => {
       if (client.sessionId !== this.state.hostId) return;
       if (this.state.phase !== "waiting" && this.state.phase !== "finished") return;
-      // A host who went AFK is clearly back; one who chose to spectate stays out.
-      const host = this.state.players.get(client.sessionId);
-      if (this.state.hostAfk && host?.status === "watching") this.optIn(host);
-      this.state.hostAfk = false;
       const anyoneIn = [...this.state.players.values()].some((p) => p.status !== "watching");
       if (!anyoneIn) return;
       if (this.state.phase === "finished") this.resetToWaiting(); // brings in the "queued"
@@ -430,19 +446,7 @@ export class RaceRoom extends Room {
       // Clamp: we only ever need up to quote.length characters to score this.
       const input = (payload?.input ?? "").toString().slice(0, this.state.quote.length);
       const correctChars = this.countMatchingChars(input);
-      const quoteLength = this.state.quote.length;
-
-      this.correctCharsBySession.set(client.sessionId, correctChars);
-      player.progress = quoteLength > 0 ? correctChars / quoteLength : 0;
-      player.wpm = this.calcWpm(correctChars);
-
-      if (quoteLength > 0 && correctChars === quoteLength) {
-        player.finished = true;
-        player.place = this.nextPlace++;
-        if (this.allRacersFinished()) {
-          this.endRace();
-        }
-      }
+      if (this.score(client.sessionId, player, correctChars) && this.allRacersFinished()) this.endRace();
     },
 
     // ---- Admin testing tool (see ADMIN_KEY, and client/index.html's admin
@@ -659,6 +663,78 @@ export class RaceRoom extends Room {
     return i;
   }
 
+  /** Records how far a racer has typed. True if that finished the race for them. */
+  private score(sessionId: string, player: Player, correctChars: number): boolean {
+    this.correctCharsBySession.set(sessionId, correctChars);
+    const done = this.state.quote.length > 0 && correctChars === this.state.quote.length;
+    // In a big race only the result is synced; the rest goes out in sendGroups.
+    if (done || !this.state.bigRace) this.syncStats(sessionId, player);
+    if (done) {
+      player.finished = true;
+      player.place = this.nextPlace++;
+    }
+    return done;
+  }
+
+  /** Writes a racer's current progress and wpm into the synchronized state. */
+  private syncStats(sessionId: string, player: Player) {
+    const correctChars = this.correctCharsBySession.get(sessionId) ?? 0;
+    player.progress = this.state.quote.length > 0 ? correctChars / this.state.quote.length : 0;
+    player.wpm = this.calcWpm(correctChars);
+  }
+
+  /**
+   * Grouped races: tells every client which racers to list and who its rivals are
+   * (see raceGroup.ts), with their live numbers.
+   */
+  private sendGroups() {
+    const players = this.state.players;
+    const rivalsReady = Date.now() - this.raceStartedAt >= RIVALS_AFTER_MS;
+    const charsOf = (id: string) => this.correctCharsBySession.get(id) ?? 0;
+    if (this.groupSends++ % SENDS_PER_RANKING === 0) this.rankRacers();
+
+    const rows = new Map<string, [string, number, number, number]>();
+    const rowOf = (id: string) => {
+      let row = rows.get(id);
+      const player = players.get(id);
+      if (!row && player?.status === "racing") {
+        const chars = charsOf(id);
+        row = [id, this.rankBySession.get(id)! + 1, chars, player.finished ? player.wpm : this.calcWpm(chars)];
+        rows.set(id, row);
+      }
+      return row;
+    };
+    for (const client of this.clients) {
+      let group = this.groupBySession.get(client.sessionId);
+      if (!group) {
+        group = pickGroup(client.sessionId, this.raceOrder, this.rankBySession);
+        this.groupBySession.set(client.sessionId, group);
+      }
+      let rivals = this.rivalsBySession.get(client.sessionId) ?? [];
+      if (rivalsReady && rivals.length === 0) {
+        rivals = pickRivals(client.sessionId, this.raceOrder, charsOf);
+        this.rivalsBySession.set(client.sessionId, rivals);
+      }
+      const listed = group.map(rowOf).filter(Boolean);
+      const others = rivals.filter((id) => !group.includes(id)).map(rowOf).filter(Boolean);
+      // The first `listed` rows are the ones for the list.
+      client.send("group", { quoteId: this.state.quoteId, rows: [...listed, ...others], listed: listed.length, rivals });
+    }
+  }
+
+  /** Re-ranks a grouped race and picks everyone's group from it. */
+  private rankRacers() {
+    const racers = [...this.state.players.entries()].filter(([, p]) => p.status === "racing");
+    const chars = (id: string) => this.correctCharsBySession.get(id) ?? 0;
+    racers.sort(([a, p], [b, q]) =>
+      (p.place || Infinity) - (q.place || Infinity) || chars(b) - chars(a) || p.slotOrder - q.slotOrder);
+    this.raceOrder = racers.map(([id]) => id);
+    this.rankBySession = new Map(this.raceOrder.map((id, i) => [id, i]));
+    const previous = this.groupBySession;
+    this.groupBySession = new Map(this.clients.map((c) =>
+      [c.sessionId, pickGroup(c.sessionId, this.raceOrder, this.rankBySession, previous.get(c.sessionId))]));
+  }
+
   /** Standard WPM convention: 1 "word" = 5 characters. */
   private calcWpm(correctChars: number): number {
     const elapsedMinutes = (Date.now() - this.raceStartedAt) / 60000;
@@ -672,7 +748,7 @@ export class RaceRoom extends Room {
    * correct-character count. This is what makes wpm visibly tick (and decay
    * if someone stops typing) instead of only updating per keystroke. Also
    * ticks `state.countdown` down as a race-timeout display (see RACE_TIMEOUT_MS),
-   * and auto-moves anyone idle for INACTIVITY_TIMEOUT_MS to spectating.
+   * and takes anyone idle for INACTIVITY_TIMEOUT_MS out of the race.
    */
   private tickRace() {
     const now = Date.now();
@@ -686,7 +762,7 @@ export class RaceRoom extends Room {
       // them out here keeps the two tickers from fighting and, since a bot
       // never has real "activity", keeps the AFK sweep below from kicking one.
       if (this.isBot(sessionId)) return;
-      p.wpm = this.calcWpm(this.correctCharsBySession.get(sessionId) ?? 0);
+      if (!this.state.bigRace) p.wpm = this.calcWpm(this.correctCharsBySession.get(sessionId) ?? 0);
 
       // WPM still ticks (and decays) above; only the kick is suppressed, so a
       // disabled sweep still shows an idle racer slowing to 0 - it just leaves
@@ -700,13 +776,14 @@ export class RaceRoom extends Room {
 
     if (idlePlayers.length === 0) return;
 
-    // Same effect as clicking Spectate themselves, plus the `afk` tag so
+    // In the lobby, the same effect as clicking Spectate themselves. In a private
+    // room they sit out only this race, so a viewer who looks away for a moment
+    // isn't out for the rest of the stream. Plus the `afk` tag so
     // clients keep their leaderboard row in place. Applied after the forEach
     // above (not during) to avoid mutating the map while iterating it.
     for (const p of idlePlayers) {
-      p.status = "watching";
+      p.status = this.isPrivate ? "queued" : "watching";
       p.afk = true;
-      if (p === this.state.players.get(this.state.hostId)) this.state.hostAfk = true;
     }
     if (this.countRacers() === 0) {
       this.resetToWaiting();
@@ -754,18 +831,10 @@ export class RaceRoom extends Room {
       const targetChars = Math.floor(baseRate * (typingMs + wobble));
       const correctChars = Math.max(0, Math.min(quoteLength, targetChars));
 
-      this.correctCharsBySession.set(sessionId, correctChars);
       // Keep the AFK sweep in tickRace() from ever seeing a bot as idle (it
       // already skips bots, but this keeps the map coherent for any reader).
       this.lastActivityBySession.set(sessionId, Date.now());
-      p.progress = quoteLength > 0 ? correctChars / quoteLength : 0;
-      p.wpm = this.calcWpm(correctChars);
-
-      if (quoteLength > 0 && correctChars === quoteLength) {
-        p.finished = true;
-        p.place = this.nextPlace++;
-        anyFinishedNow = true;
-      }
+      if (this.score(sessionId, p, correctChars)) anyFinishedNow = true;
     });
 
     // Mirror typeProgress: only check for race end after the loop, and only if
@@ -849,6 +918,11 @@ export class RaceRoom extends Room {
     // surfaces as an abnormal 1006 - see handleLeaveBeacon) is a deliberate
     // unload, so it gets the short grace. Anything else (a real ping-timeout
     // network blip) keeps the longer grace.
+    const player = this.state.players.get(client.sessionId);
+    // A returning client resumes its typing from the synced progress.
+    if (player?.status === "racing" && !player.finished && this.state.phase === "racing") {
+      this.syncStats(client.sessionId, player);
+    }
     const beaconLeave = this.beaconLeaving.delete(client.sessionId);
     const cleanClose = code === 1000 || code === 1001 || beaconLeave;
     this.allowReconnection(client, cleanClose ? UNLOAD_GRACE_SECONDS : RECONNECTION_GRACE_SECONDS);
@@ -886,6 +960,7 @@ export class RaceRoom extends Room {
     this.wpmTicker?.clear();
     this.raceTimeoutTimer?.clear();
     this.botTicker?.clear();
+    this.groupTimer?.clear();
     RaceRoom.open.delete(this.roomId);
     console.log("[RaceRoom] disposed:", this.roomId);
   }
@@ -913,7 +988,6 @@ export class RaceRoom extends Room {
     const player = players.get(next);
     const isNews = !!this.hostClientId && !!player && player.clientId !== this.hostClientId;
     this.state.hostId = next;
-    this.state.hostAfk = false;
     this.hostClientId = player?.clientId ?? "";
     // Marked `left` with nobody attached, so clients always show it.
     if (isNews) this.postSystemMessage(`${player!.name} is now the host.`, "", true);
@@ -1052,9 +1126,13 @@ export class RaceRoom extends Room {
     this.raceTimeoutTimer = null;
     this.botTicker?.clear();
     this.botTicker = null;
+    this.groupTimer?.clear();
+    this.groupTimer = null;
     this.correctCharsBySession.clear();
     this.lastActivityBySession.clear();
     this.state.phase = "waiting";
+    this.state.grouped = false;
+    this.state.bigRace = false;
     this.state.countdown = 0;
     // Pick the next race's quote right away so it's visible during "waiting"
     // too, not just once someone queues and the countdown starts - but only
@@ -1114,6 +1192,18 @@ export class RaceRoom extends Room {
     this.botTicker?.clear();
     this.botTicker = this.clock.setInterval(() => this.tickBots(), 200);
 
+    this.state.grouped = this.countRacers() > GROUPED_ABOVE;
+    this.state.bigRace = this.countRacers() > BIG_RACE_ABOVE;
+    this.groupTimer?.clear();
+    this.groupTimer = null;
+    if (this.state.grouped) {
+      this.groupSends = 0;
+      this.groupBySession.clear();
+      this.rivalsBySession.clear();
+      this.sendGroups();
+      this.groupTimer = this.clock.setInterval(() => this.sendGroups(), GROUP_SEND_MS);
+    }
+
     console.log(`[RaceRoom] race started, ${this.countRacers()} racer(s)`);
   }
 
@@ -1130,10 +1220,14 @@ export class RaceRoom extends Room {
     this.wpmTicker = null;
     this.botTicker?.clear();
     this.botTicker = null;
+    this.groupTimer?.clear();
+    this.groupTimer = null;
 
     const stragglers: Player[] = [];
-    this.state.players.forEach((p) => {
-      if (p.status === "racing" && !p.finished) stragglers.push(p);
+    this.state.players.forEach((p, sessionId) => {
+      if (p.status !== "racing" || p.finished) return;
+      if (this.state.bigRace) this.syncStats(sessionId, p);
+      stragglers.push(p);
     });
     stragglers.sort((a, b) => b.progress - a.progress);
     for (const p of stragglers) {
