@@ -198,8 +198,9 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   - [x] Host: only they start the race; keeps the role through a refresh.
   - [x] Load test with hundreds of real connections; a racer list that works at
         that size.
-  - [ ] Moderation: kick players, turn chat off. Also stop sharing `clientId` with
-        everyone: joining with someone else's kicks them out.
+  - [x] Stop sharing `clientId` with everyone: joining with someone else's kicked
+        them out.
+  - [ ] Moderation: kick players, turn chat off.
 - [x] **Step 6: Mobile.** A compact layout for phones (client-only, no server
       or schema changes). The wide layout is deliberately untouched - see the
       Status log entry for the breakpoint and what it rearranges.
@@ -4183,3 +4184,8 @@ The scaffold may instead generate the older `@colyseus/tools` style with
 - 2026-12-27: Your own row in the racer list has a light grey background.
 - 2026-12-27: In races with more than 10 racers, the large WPM display also shows your
   live rank ("#3 of 26") beside the number.
+- 2026-12-27: Fixed: anyone could kick another player out, in the lobby too. A
+  tab's `clientId` lets it replace its own older session, but was also synced to
+  everyone, so joining with a copied one threw its owner out. It now stays on the
+  server; others get a hash of it, `Player.publicId` (chat announcements use it
+  as `ChatMessage.aboutPlayer`).

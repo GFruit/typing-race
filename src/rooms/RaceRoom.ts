@@ -257,6 +257,11 @@ export function newRoom(): { code: string; hostKey: string } {
   return { code: roomCodeFor(hostKey), hostKey };
 }
 
+/** The id other players know a browser tab by. */
+function publicIdFor(clientId: string): string {
+  return createHash("sha256").update(clientId).digest("hex").slice(0, 32);
+}
+
 export class RaceRoom extends Room {
   // Every open room, by roomId.
   private static open = new Map<string, RaceRoom>();
@@ -266,7 +271,7 @@ export class RaceRoom extends Room {
   private code = "";
   // Sessions that proved they created this room (private rooms only).
   private ownerSessions = new Set<string>();
-  private hostClientId = ""; // the current host's Player.clientId
+  private hostPublicId = ""; // the current host's Player.publicId
 
   // The synchronized state. Do NOT reassign this later; always mutate it
   // (e.g. this.state.players.set(...)), never `this.state = ...`.
@@ -611,7 +616,7 @@ export class RaceRoom extends Room {
     const p = new Player();
     p.name = randomBotName();
     p.emoji = randomEmoji();
-    p.clientId = id;
+    p.publicId = id;
     const clampedWpm = Math.max(BOT_MIN_WPM, Math.min(BOT_MAX_WPM, Math.round(wpm)));
     const clampedVariance = Math.max(0, Math.min(BOT_MAX_VARIANCE, Number(variance) || 0));
     this.botSim.set(id, {
@@ -625,20 +630,20 @@ export class RaceRoom extends Room {
 
   /** Commits a built bot into synced state + the bot registry, and announces it like any join. */
   private registerBot(p: Player) {
-    // Its synthetic sessionId is the same as its clientId - a bot has no real
+    // Its synthetic sessionId is the same as its publicId - a bot has no real
     // Colyseus session, so there's nothing to keep them distinct.
-    const sessionId = p.clientId;
+    const sessionId = p.publicId;
     this.botSessions.add(sessionId);
     // botSim is already keyed by this same id (see makeBotPlayer), so the
     // ticker - which reads by sessionId - finds it directly.
     this.state.players.set(sessionId, p);
-    this.postSystemMessage(`${p.name} joined the ${this.placeName}.`, p.clientId, false);
+    this.postSystemMessage(`${p.name} joined the ${this.placeName}.`, p.publicId, false);
   }
 
   /** Fully removes a bot: synced entry, registry, and all per-race scratch maps. */
   private removeBot(sessionId: string) {
     const p = this.state.players.get(sessionId);
-    if (p) this.postSystemMessage(`${p.name} left the ${this.placeName}.`, p.clientId, true);
+    if (p) this.postSystemMessage(`${p.name} left the ${this.placeName}.`, p.publicId, true);
     this.state.players.delete(sessionId);
     this.botSessions.delete(sessionId);
     this.botSim.delete(sessionId);
@@ -860,9 +865,9 @@ export class RaceRoom extends Room {
     // otherwise assign a fresh random one.
     const requestedEmoji = (options?.emoji ?? "").toString().trim();
     player.emoji = isEmoji(requestedEmoji) ? requestedEmoji : randomEmoji();
-    // Falls back to the sessionId if the client didn't send one; that only
-    // degrades how its joins/leaves are announced.
-    player.clientId = (options?.clientId || client.sessionId).toString().slice(0, 64);
+    // Anyone who knew a tab's clientId could take over its place (see below), so
+    // only a hash is shared. Without one, any unique id will do.
+    player.publicId = publicIdFor(options?.clientId ? String(options.clientId) : randomBytes(16).toString("hex"));
     // In the lobby everyone arrives as a spectator (Player.status's default); in
     // a private room everyone arrives as a racer.
     if (this.isPrivate) this.optIn(player);
@@ -872,11 +877,11 @@ export class RaceRoom extends Room {
     // session while its old one is still inside the reconnection grace would, so
     // drop the older one. Taking its Player out of state here also keeps onLeave
     // from announcing a departure: the tab isn't leaving. Only runs when a real
-    // clientId was sent; the sessionId fallback is unique per session.
+    // clientId was sent; otherwise the id is unique to this session.
     if (options?.clientId) {
       const stale: string[] = [];
       this.state.players.forEach((p, sessionId) => {
-        if (sessionId !== client.sessionId && p.clientId === player.clientId) stale.push(sessionId);
+        if (sessionId !== client.sessionId && p.publicId === player.publicId) stale.push(sessionId);
       });
       for (const sessionId of stale) {
         this.state.players.delete(sessionId);
@@ -885,7 +890,7 @@ export class RaceRoom extends Room {
       }
     }
 
-    this.postSystemMessage(`${player.name} joined the ${this.placeName}.`, player.clientId, false);
+    this.postSystemMessage(`${player.name} joined the ${this.placeName}.`, player.publicId, false);
     if (this.isPrivate && options?.hostKey && roomCodeFor(String(options.hostKey)) === this.code) {
       this.ownerSessions.add(client.sessionId);
     }
@@ -938,7 +943,7 @@ export class RaceRoom extends Room {
     // reconnection window (see onDrop) elapses without them coming back.
     const player = this.state.players.get(client.sessionId);
     // Already gone if onJoin dropped it as a stale duplicate.
-    if (player) this.postSystemMessage(`${player.name} left the ${this.placeName}.`, player.clientId, true);
+    if (player) this.postSystemMessage(`${player.name} left the ${this.placeName}.`, player.publicId, true);
     this.state.players.delete(client.sessionId);
     // Forget their auto-join preference for this room; a returning client
     // re-asserts it on its next join (see onJoin).
@@ -986,9 +991,9 @@ export class RaceRoom extends Room {
     const connected = (id: string) => this.clients.some((c) => c.sessionId === id);
     const next = owner ?? here.find(connected) ?? here[0] ?? "";
     const player = players.get(next);
-    const isNews = !!this.hostClientId && !!player && player.clientId !== this.hostClientId;
+    const isNews = !!this.hostPublicId && !!player && player.publicId !== this.hostPublicId;
     this.state.hostId = next;
-    this.hostClientId = player?.clientId ?? "";
+    this.hostPublicId = player?.publicId ?? "";
     // Marked `left` with nobody attached, so clients always show it.
     if (isNews) this.postSystemMessage(`${player!.name} is now the host.`, "", true);
   }
@@ -1344,19 +1349,19 @@ export class RaceRoom extends Room {
   }
 
   /**
-   * Posts "X joined the lobby" / "X left the lobby" into chat. `aboutClientId`
-   * is the player it concerns (their Player.clientId), so a client can skip the
+   * Posts "X joined the lobby" / "X left the lobby" into chat. `aboutPlayer`
+   * is the player it concerns (their Player.publicId), so a client can skip the
    * announcement of its own arrival, or of someone who was already here (see
-   * client/index.html's `myKnownClientIds`).
+   * client/index.html's `myKnownPlayers`).
    */
-  private postSystemMessage(text: string, aboutClientId: string, left: boolean) {
+  private postSystemMessage(text: string, aboutPlayer: string, left: boolean) {
     const msg = new ChatMessage();
     msg.name = "System";
     msg.text = text;
     msg.sentAt = Date.now();
     msg.system = true;
     msg.left = left;
-    msg.aboutClientId = aboutClientId;
+    msg.aboutPlayer = aboutPlayer;
     this.pushChatMessage(msg);
   }
 }

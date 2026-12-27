@@ -3577,7 +3577,7 @@
 
     // A persistent identity for this browser tab, separate from Colyseus's own
     // sessionId (which is different on every join). Sent as a join option (see
-    // RaceState.ts's Player.clientId). sessionStorage, not localStorage: it
+    // RaceState.ts's Player.publicId). sessionStorage, not localStorage: it
     // survives a refresh, but a genuinely new tab gets its own identity.
     // Caveat: a DUPLICATED tab copies sessionStorage, so it would inherit this
     // id; claimTabIdentity() (near connect() at the bottom) detects that via a
@@ -4127,11 +4127,11 @@
       renderChatDom();
     }
 
-    // Who's in the lobby as far as I know, by clientId. Seeded silently from the
+    // Who's in the lobby as far as I know, by publicId. Seeded silently from the
     // roster on first connect, then kept up by the "joined"/"left" announcements,
     // and used to skip a "joined" about someone I already knew was here (someone
     // whose connection dropped and came back as a new session, or me).
-    const myKnownClientIds = new Set([myClientId]); // always know myself, so I never see my own join announced
+    const myKnownPlayers = new Set();
     let rosterBootstrapped = false; // has the first-connect seeding happened?
 
     // --- Elements -------------------------------------------------------------
@@ -5679,7 +5679,7 @@
     racerCountEl.textContent = "0";
     spectatorCountEl.textContent = "0";
 
-    // See myVisibleChat/seenChatKeys/myKnownClientIds' declarations above:
+    // See myVisibleChat/seenChatKeys/myKnownPlayers' declarations above:
     // only ever ADDS messages not yet incorporated, never rebuilds the log
     // from whatever room happens to be attached right now.
     let chatRenderedOnce = false;
@@ -5694,7 +5694,7 @@
 
       // First connect: whoever's already here is known, with no announcement.
       if (!rosterBootstrapped) {
-        state.players.forEach((p) => myKnownClientIds.add(p.clientId));
+        state.players.forEach((p) => myKnownPlayers.add(p.publicId));
         rosterBootstrapped = true;
       }
 
@@ -5709,12 +5709,13 @@
         if (msg.system) {
           if (msg.left) {
             // Forget them, so a later return is announced again.
-            myKnownClientIds.delete(msg.aboutClientId);
+            myKnownPlayers.delete(msg.aboutPlayer);
             toAdd.push({ system: true, name: msg.name, text: msg.text });
           } else {
-            // Skip anyone I already knew was here, me included.
-            if (myKnownClientIds.has(msg.aboutClientId)) continue;
-            myKnownClientIds.add(msg.aboutClientId);
+            // Skip my own arrival, and anyone I already knew was here.
+            if (msg.aboutPlayer === state.players.get(room.sessionId)?.publicId) continue;
+            if (myKnownPlayers.has(msg.aboutPlayer)) continue;
+            myKnownPlayers.add(msg.aboutPlayer);
             heardJoin = true;
             toAdd.push({ system: true, name: msg.name, text: msg.text });
           }
@@ -10908,10 +10909,6 @@
         sessionStorage.setItem(CLIENT_ID_KEY, myClientId);
         sessionStorage.removeItem(RECONNECT_TOKEN_KEY);
       }
-      // myKnownClientIds was seeded with the old id at load; keep it in sync so
-      // I still never see my own join announced (see myKnownClientIds).
-      myKnownClientIds.clear();
-      myKnownClientIds.add(myClientId);
     }
 
     unlockAdmin(); // reveal + wire the bot testing panel iff an admin key is stored

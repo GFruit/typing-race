@@ -78,13 +78,13 @@ export class Player extends Schema {
   @type("number") slotOrder: number = 0;
 
   /**
-   * A random identifier the CLIENT generates once per browser tab and sends on
-   * every join. Unlike the Colyseus sessionId, which is new on every join, it
-   * stays the same for the tab's whole visit: it lets the server drop a tab's
-   * stale duplicate session, and lets clients recognize someone they already
-   * know (see ChatMessage.aboutClientId).
+   * Identifies this player's browser tab. Unlike the Colyseus sessionId, which is
+   * new on every join, it stays the same for the tab's whole visit, so clients can
+   * recognize someone they already know (see ChatMessage.aboutPlayer). It's a hash
+   * of the id the tab sends when joining; that one stays private, since it lets a
+   * tab replace its own older session.
    */
-  @type("string") clientId: string = "";
+  @type("string") publicId: string = "";
 }
 
 /** One chat message. Sanitized server-side; see RaceRoom's "sendChat" handler. */
@@ -113,10 +113,10 @@ export class ChatMessage extends Schema {
 
   /**
    * Only meaningful when `system` is true: which player this announcement
-   * concerns, by their persistent `Player.clientId`. Lets a client skip the
+   * concerns, by their persistent `Player.publicId`. Lets a client skip the
    * announcement of its own arrival, or of someone it already knew.
    */
-  @type("string") aboutClientId: string = "";
+  @type("string") aboutPlayer: string = "";
 }
 
 /** The whole room's synchronized state. */
