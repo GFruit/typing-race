@@ -841,6 +841,9 @@
       background: rgba(12, 13, 14, var(--wall-dim, .35));
     }
     html[data-wall="1"] .wall-img { display: block; }
+    /* A video background covers the still preview behind it. */
+    #wallVideo { display: block; width: 100%; height: 100%; object-fit: cover; }
+    #wallVideo[hidden] { display: none; }
     /* Fixed-height slot holding the top-of-arena status: either the phase
        banner or the big readout (#bigReadout). 74px is the readout's full
        height (13 caption + 2 + 44 number + 2 + 13 caption), so swapping one
@@ -2749,7 +2752,7 @@
        picture rather than being clipped to the arena. The opaque header and
        sidebar paint over it; the typing panel sits on top and, at full opacity,
        hides it behind the text. Empty/hidden until a wall is chosen. -->
-  <div id="wallImg" class="wall-img" aria-hidden="true"></div>
+  <div id="wallImg" class="wall-img" aria-hidden="true"><video id="wallVideo" muted loop playsinline hidden></video></div>
   <header>
     <!-- One span per letter: each is drawn as a key. -->
     <h1 aria-label="Typro"><span>T</span><span>y</span><span>p</span><span class="brand-accent">r</span><span class="brand-accent">o</span></h1>
@@ -2836,17 +2839,17 @@
                    wiring. -->
               <div class="settings-field">
                 <div class="settings-label">Background</div>
-                <div class="settings-hint">A picture behind the arena. Upload, paste a link, or paste/drop an image. Saved on this device.</div>
-                <div id="bgDrop" class="bg-drop" tabindex="0" role="button" aria-label="Add a background image: click to upload, or paste or drop an image">
+                <div class="settings-hint">A picture or video behind the arena. Upload, paste or drop a file, or paste a link. Saved on this device.</div>
+                <div id="bgDrop" class="bg-drop" tabindex="0" role="button" aria-label="Add a background: click to upload, or paste or drop a picture or video">
                   <div id="bgPreview" class="bg-preview" data-has="0" aria-hidden="true"></div>
                   <div class="bg-drop-body">
-                    <div class="bg-drop-title" id="bgDropTitle">Drop an image, paste, or click to upload</div>
-                    <div class="bg-drop-sub">PNG, JPG, GIF or WebP</div>
+                    <div class="bg-drop-title" id="bgDropTitle">Drop a file, paste, or click to upload</div>
+                    <div class="bg-drop-sub">PNG, JPG, GIF, WebP, WebM or MP4</div>
                   </div>
                   <button id="bgClear" class="bg-clear" type="button" title="Remove background" aria-label="Remove background" hidden>✕</button>
                 </div>
-                <input id="bgUrl" class="bg-url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="…or paste an image link (https://…)" />
-                <input id="bgFile" type="file" accept="image/*" hidden />
+                <input id="bgUrl" class="bg-url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="…or paste a link (https://…)" />
+                <input id="bgFile" type="file" accept="image/*,video/webm,video/mp4" hidden />
                 <div id="bgDimRow" class="bg-dim-row" hidden>
                   <label class="settings-label" for="bgDim">Dim</label>
                   <input id="bgDim" class="bg-dim" type="range" min="0" max="80" step="5" value="35" aria-label="Dim the background" />
@@ -9511,22 +9514,26 @@
       };
     });
 
-    // ---- Background image (Settings > Background) --------------------------
-    // A picture behind the arena (the typing panel sits on top of it).
-    // Set it by uploading a file, pasting a link, or pasting/dropping an image;
-    // stored per-device in localStorage and applied via --wall-img + a data-wall
-    // flag on <html> (the pre-paint <head> script applies a saved one so there's
-    // no flash). Uploaded/pasted images are downscaled + re-encoded so they fit
-    // the storage quota; a pasted link is stored verbatim. Desktop only in the
-    // CSS - the compact layout hides .wall-img since it has no frame.
+    // ---- Background (Settings > Background) ---------------------------------
+    // A picture or silent looping video behind everything, set by uploading,
+    // pasting or dropping a file, or by a link. Never leaves this browser.
+    // A file is kept in original quality in IndexedDB, which takes large files
+    // but only answers after the page has drawn. So BG_IMG_KEY also holds a small
+    // preview of it, which the <head> script shows right away. For a picture
+    // link, BG_IMG_KEY is the link itself; a video link has its own key.
     const BG_IMG_KEY = "typingRace.bgImage";
+    const BG_FILE_KEY = "typingRace.bgFile";      // "1" = the full file is in IndexedDB
+    const BG_VIDEO_KEY = "typingRace.bgVideoUrl";
     const BG_DIM_KEY = "typingRace.bgDim";
     // How see-through the typing panel is, 0-100 (0 = solid, the default).
     const PANEL_SEETHRU_KEY = "typingRace.panelSeeThru";
     // Glass blur strength for a see-through panel, 0-100 (default 60).
     const PANEL_FROST_KEY = "typingRace.panelFrost";
     const PANEL_FROST_DEFAULT = 60;
-    const BG_MAX_EDGE = 1920;   // longest edge kept; larger images are scaled down
+    const BG_MAX_EDGE = 3840;   // larger still pictures are scaled down to this
+    const BG_PREVIEW_EDGE = 640;
+    const BG_MAX_BYTES = 100 * 1024 * 1024;
+    const wallVideo = document.getElementById("wallVideo");
     const bgDrop = document.getElementById("bgDrop");
     const bgPreview = document.getElementById("bgPreview");
     const bgFile = document.getElementById("bgFile");
@@ -9549,45 +9556,85 @@
       bgError.textContent = msg || "";
       bgError.hidden = !msg;
     }
-    function reflectBgUi(src) {
+    function reflectBgUi(src, still = src) {
       const has = !!src;
       document.documentElement.dataset.wall = has ? "1" : "0";
       bgPreview.dataset.has = has ? "1" : "0";
-      bgPreview.style.backgroundImage = has ? bgCssUrl(src) : "";
+      bgPreview.style.backgroundImage = still ? bgCssUrl(still) : "";
       bgClear.hidden = !has;
       bgDimRow.hidden = !has;
-      bgDropTitle.textContent = has ? "Change image" : "Drop an image, paste, or click to upload";
+      bgDropTitle.textContent = has ? "Change background" : "Drop a file, paste, or click to upload";
       syncPanelFrost();   // the Frost row's enabled state depends on the wall
     }
-    // A short-lived blob: URL is what we APPLY for uploaded/pasted images (a
-    // multi-megabyte data: URL set as a CSS variable can silently fail to render
-    // - the wall just goes dark - which is what broke uploaded GIFs). We persist
-    // the data URL separately, and only when it's small enough to store.
-    let bgBlobUrl = null;
-    function bgRevokeBlob() {
-      if (bgBlobUrl) { URL.revokeObjectURL(bgBlobUrl); bgBlobUrl = null; }
-    }
-    // Visual apply only - set (or clear) --wall-img and sync the picker UI.
-    function applyBgSrc(src) {
-      if (src) document.documentElement.style.setProperty("--wall-img", bgCssUrl(src));
+    let bgBlobUrl = null; // the blob: URL currently on screen, if any
+    let bgChange = 0;     // counts changes, so slow loads notice they're outdated
+
+    // Show a background: a picture, or a video with `preview` as its still.
+    function applyBg(src, { video = false, preview = src } = {}) {
+      const still = video ? preview : src;
+      if (still) document.documentElement.style.setProperty("--wall-img", bgCssUrl(still));
       else document.documentElement.style.removeProperty("--wall-img");
-      reflectBgUi(src);
-      updateInkForSrc(src || null);
+      if (video) {
+        wallVideo.src = src;
+        wallVideo.hidden = false;
+        playWallVideo();
+      } else if (wallVideo.hasAttribute("src")) {
+        wallVideo.hidden = true;
+        wallVideo.removeAttribute("src");
+        wallVideo.load(); // lets go of the file
+      }
+      reflectBgUi(src, still);
+      updateInkForSrc(src || null, still);
+      if (bgBlobUrl && bgBlobUrl !== src) URL.revokeObjectURL(bgBlobUrl);
+      bgBlobUrl = src && src.startsWith("blob:") ? src : null;
     }
-    // Store (or clear) the persisted source; returns whether it stuck.
-    function persistBg(src) {
+    function playWallVideo() {
+      wallVideo.muted = true; // browsers only autoplay silent videos
+      wallVideo.play().catch(() => { /* the still preview stays */ });
+    }
+    // No point decoding video nobody sees.
+    document.addEventListener("visibilitychange", () => {
+      if (wallVideo.hidden) return;
+      if (document.hidden) wallVideo.pause();
+      else playWallVideo();
+    });
+
+    // One file in IndexedDB. bgStore((store) => request) resolves to the result.
+    let bgDb = null;
+    function bgStore(action) {
+      bgDb = bgDb || new Promise((resolve, reject) => {
+        const open = indexedDB.open("typro", 1);
+        open.onupgradeneeded = () => open.result.createObjectStore("files");
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = () => reject(open.error);
+      });
+      return bgDb.then((db) => new Promise((resolve, reject) => {
+        const tx = db.transaction("files", "readwrite");
+        const request = action(tx.objectStore("files"));
+        tx.oncomplete = () => resolve(request.result);
+        tx.onabort = tx.onerror = () => reject(tx.error);
+      }));
+    }
+    // Remember a background, or nothing. Returns whether it could be saved.
+    function saveBgKeys(values) {
       try {
-        if (src) localStorage.setItem(BG_IMG_KEY, src);
-        else localStorage.removeItem(BG_IMG_KEY);
+        for (const key of [BG_IMG_KEY, BG_FILE_KEY, BG_VIDEO_KEY]) {
+          if (values[key]) localStorage.setItem(key, values[key]);
+          else localStorage.removeItem(key);
+        }
         return true;
       } catch (e) { return false; }
     }
-    // Apply AND persist the same source (links, static JPEGs, clearing). Used
-    // when the applied value is small enough to also be the stored value.
-    function setBg(src) {
-      bgRevokeBlob();
-      applyBgSrc(src);
-      setBgError(persistBg(src) ? "" : "Applied, but couldn't be saved on this device (image may be too large to store).");
+    function forgetBgFile() {
+      bgStore((store) => store.delete("background")).catch(() => { /* nothing stored */ });
+    }
+    // A link, or null to remove the background.
+    function setBg(src, video = false) {
+      bgChange++;
+      applyBg(src, { video, preview: video ? null : src });
+      const saved = saveBgKeys({ [video ? BG_VIDEO_KEY : BG_IMG_KEY]: src });
+      forgetBgFile();
+      setBgError(saved ? "" : "Applied, but couldn't be saved on this device.");
     }
     function applyBgDim(pct) {
       const v = Math.max(0, Math.min(80, Number(pct) || 0));
@@ -9712,96 +9759,129 @@
     // Adopt a newly-applied wall source: recompute at once for responsiveness,
     // then again once its luminance has been sampled (ignoring a stale sample if
     // a newer image was set meanwhile).
-    function updateInkForSrc(src) {
+    function updateInkForSrc(src, still = src) {
       curBgSrc = src || null;
       curBgLum = null;
       recomputeInk();
-      if (!curBgSrc) return;
+      if (!still) return;
       const forSrc = curBgSrc;
-      sampleBgLuminance(curBgSrc).then((lum) => {
+      sampleBgLuminance(still).then((lum) => {
         if (forSrc !== curBgSrc) return;
         curBgLum = lum;
         recomputeInk();
       });
     }
 
-    // Downscale a loaded image to <=BG_MAX_EDGE and re-encode as JPEG, retrying
-    // at lower quality if the string is still large enough to risk the quota.
-    function bgEncodeScaled(img, quality) {
-      let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
-      const scale = Math.min(1, BG_MAX_EDGE / w, BG_MAX_EDGE / h);
-      w = Math.max(1, Math.round(w * scale));
-      h = Math.max(1, Math.round(h * scale));
-      const c = document.createElement("canvas");
-      c.width = w; c.height = h;
-      c.getContext("2d").drawImage(img, 0, 0, w, h);
-      return c.toDataURL("image/jpeg", quality);
-    }
-    function bgReadDataUrl(blob) {
+    const isBgVideo = (file) => /^video\//.test(file.type) || /\.(webm|mp4)$/i.test(file.name || "");
+    const isBgFile = (file) => /^image\//.test(file.type) || isBgVideo(file);
+
+    // Load a picture or video far enough to draw it.
+    function loadBgMedia(src, video) {
       return new Promise((resolve, reject) => {
-        const r = new FileReader();
-        r.onload = () => resolve(r.result);
-        r.onerror = () => reject(r.error);
-        r.readAsDataURL(blob);
+        const fail = () => reject(new Error("unreadable"));
+        if (!video) {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = fail;
+          img.src = src;
+          return;
+        }
+        const el = document.createElement("video");
+        el.muted = true;
+        el.playsInline = true;
+        el.preload = "auto";
+        el.onerror = fail;
+        el.onloadeddata = () => {
+          if (!el.videoWidth) return fail(); // sound only
+          if (!Number.isFinite(el.duration)) return resolve(el);
+          // Many videos open on black, so take the preview from a bit later.
+          el.onseeked = () => resolve(el);
+          setTimeout(() => resolve(el), 2000);
+          el.currentTime = Math.min(1, el.duration / 2);
+        };
+        el.src = src;
       });
     }
-    // Threshold below which a data URL is small enough to both render as a CSS
-    // variable and fit the storage quota. Larger animated images still SHOW
-    // (via their blob URL) but aren't persisted across reloads.
-    const BG_STORE_MAX = 2.2e6; // ~2.2M chars of data URL (~1.6MB of bytes)
-    function bgUseBlob(blob) {
-      setBgError("Reading image…");
-      const type = (blob.type || "").toLowerCase();
-      // Animated formats (GIF, animated WebP/PNG) can't survive a re-encode
-      // through <canvas> - it captures a single frame, which is why an uploaded
-      // GIF showed up frozen. Show them from their ORIGINAL bytes so the
-      // animation is preserved. We DISPLAY via a short blob: URL (a giant data:
-      // URL set as a CSS variable can silently fail to paint - the wall just
-      // goes dark), and separately persist the data URL when it's small enough.
-      if (/image\/(gif|webp|apng)/.test(type)) {
-        bgRevokeBlob();
-        bgBlobUrl = URL.createObjectURL(blob);
-        applyBgSrc(bgBlobUrl);
-        setBgError("");
-        bgReadDataUrl(blob).then((data) => {
-          if (data.length > BG_STORE_MAX || !persistBg(data)) {
-            persistBg(null); // don't leave a stale different image to load on reload
-            setBgError("Showing it now, but this image is too large to save — it won't come back after a reload.");
-          }
-        }).catch(() => { /* display already works from the blob */ });
+    function drawBgScaled(media, maxEdge) {
+      const w = media.videoWidth || media.naturalWidth || maxEdge;
+      const h = media.videoHeight || media.naturalHeight || maxEdge;
+      const scale = Math.min(1, maxEdge / Math.max(w, h));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(w * scale));
+      canvas.height = Math.max(1, Math.round(h * scale));
+      canvas.getContext("2d").drawImage(media, 0, 0, canvas.width, canvas.height);
+      return canvas;
+    }
+
+    async function bgUseFile(file) {
+      const change = ++bgChange;
+      const outdated = () => change !== bgChange;
+      if (file.size > BG_MAX_BYTES) { setBgError("That file is too large. The limit is 100 MB."); return; }
+      setBgError("Loading…");
+      const video = isBgVideo(file);
+      let url = URL.createObjectURL(file);
+      let blob = file, preview;
+      try {
+        const media = await loadBgMedia(url, video);
+        preview = drawBgScaled(media, BG_PREVIEW_EDGE).toDataURL("image/jpeg", 0.7);
+        // Not for formats that can be animated: a canvas only keeps one frame.
+        if (/^image\/(jpeg|png|bmp|avif)$/.test(file.type) &&
+            Math.max(media.naturalWidth, media.naturalHeight) > BG_MAX_EDGE) {
+          blob = await new Promise((resolve) =>
+            drawBgScaled(media, BG_MAX_EDGE).toBlob(resolve, "image/jpeg", 0.92)) || file;
+          URL.revokeObjectURL(url);
+          url = URL.createObjectURL(blob);
+        }
+        if (video) { media.removeAttribute("src"); media.load(); }
+      } catch (e) {
+        URL.revokeObjectURL(url);
+        if (!outdated()) setBgError(video ? "Your browser can't play that video." : "Couldn't read that image.");
         return;
       }
-      const objUrl = URL.createObjectURL(blob);
-      const img = new Image();
-      img.onload = () => {
-        try {
-          let data = bgEncodeScaled(img, 0.85);
-          if (data.length > 3.5e6) data = bgEncodeScaled(img, 0.7);
-          setBg(data);
-        } catch (e) {
-          setBgError("Couldn't read that image.");
-        }
-        URL.revokeObjectURL(objUrl);
-      };
-      img.onerror = () => { setBgError("Couldn't read that image."); URL.revokeObjectURL(objUrl); };
-      img.src = objUrl;
+      if (outdated()) { URL.revokeObjectURL(url); return; }
+      applyBg(url, { video, preview });
+      let saved = false;
+      try {
+        await bgStore((store) => store.put({ blob, video }, "background"));
+        if (outdated()) return;
+        saved = saveBgKeys({ [BG_IMG_KEY]: preview, [BG_FILE_KEY]: "1" });
+      } catch (e) { /* storage full or blocked */ }
+      if (outdated()) return;
+      if (!saved) { saveBgKeys({}); forgetBgFile(); }
+      setBgError(saved ? "" : "Showing it now, but it couldn't be saved, so it will be gone after a reload.");
     }
-    function bgUseUrl(raw) {
+
+    async function bgUseUrl(raw) {
       const src = String(raw || "").trim();
       if (!src) return;
-      if (/^data:image\//i.test(src)) { setBg(src); return; }
-      if (!/^https?:\/\//i.test(src)) { setBgError("Enter an image link starting with http:// or https://"); return; }
+      if (/^data:image\//i.test(src)) {
+        try { bgUseFile(await (await fetch(src)).blob()); } catch (e) { setBgError("Couldn't read that image."); }
+        return;
+      }
+      if (!/^https?:\/\//i.test(src)) { setBgError("Enter a link starting with http:// or https://"); return; }
+      const change = ++bgChange;
       setBgError("Loading link…");
-      const img = new Image();
-      img.onload = () => setBg(src);
-      img.onerror = () => setBgError("That link didn't load as an image.");
-      img.src = src;
+      // Links often have no file ending, so try the likelier kind, then the other.
+      const videoFirst = /\.(webm|mp4)([?#]|$)/i.test(src);
+      for (const video of [videoFirst, !videoFirst]) {
+        try {
+          await loadBgMedia(src, video);
+          if (change === bgChange) setBg(src, video);
+          return;
+        } catch (e) { /* not that kind */ }
+      }
+      if (change === bgChange) setBgError("That link didn't load as a picture or video.");
     }
-    // Pull the first image out of a FileList/DataTransfer; returns whether one
+    // The first picture or video in a paste, if any.
+    function bgPastedFile(e) {
+      const items = Array.from((e.clipboardData && e.clipboardData.items) || []);
+      return items.filter((it) => it.kind === "file").map((it) => it.getAsFile()).find((f) => f && isBgFile(f));
+    }
+    // Use the first picture or video of a FileList/DataTransfer; returns whether one
     // was found (so callers can fall through to a dropped URL otherwise).
-    function bgUseFirstImage(files) {
-      const f = Array.from(files || []).find((x) => x.type && x.type.indexOf("image/") === 0);
-      if (f) { bgUseBlob(f); return true; }
+    function bgUseFirstFile(files) {
+      const f = Array.from(files || []).find(isBgFile);
+      if (f) { bgUseFile(f); return true; }
       return false;
     }
 
@@ -9821,24 +9901,18 @@
         e.preventDefault();
         const dt = e.dataTransfer;
         if (!dt) return;
-        if (bgUseFirstImage(dt.files)) return;           // a dropped file
+        if (bgUseFirstFile(dt.files)) return;           // a dropped file
         const link = dt.getData("text/uri-list") || dt.getData("text/plain");
         if (link) bgUseUrl(link);                        // an image dragged from another tab
       });
       // Paste an image (or a link) while the drop zone is focused.
       bgDrop.addEventListener("paste", (e) => {
-        const items = e.clipboardData && e.clipboardData.items;
-        if (items) {
-          for (const it of Array.from(items)) {
-            if (it.type && it.type.indexOf("image/") === 0) {
-              e.preventDefault(); const b = it.getAsFile(); if (b) bgUseBlob(b); return;
-            }
-          }
-        }
+        const file = bgPastedFile(e);
+        if (file) { e.preventDefault(); bgUseFile(file); return; }
         const text = e.clipboardData && e.clipboardData.getData("text");
         if (text && /^(https?:\/\/|data:image\/)/i.test(text.trim())) { e.preventDefault(); bgUseUrl(text); }
       });
-      bgFile.addEventListener("change", () => { bgUseFirstImage(bgFile.files); bgFile.value = ""; });
+      bgFile.addEventListener("change", () => { bgUseFirstFile(bgFile.files); bgFile.value = ""; });
       bgClear.addEventListener("click", (e) => {
         e.stopPropagation();
         setBg(null);
@@ -9856,13 +9930,8 @@
       // Pasting an actual image into the link box still works (grabs the image,
       // not the text); pasting a link falls through to the normal text paste.
       bgUrlInput.addEventListener("paste", (e) => {
-        const items = e.clipboardData && e.clipboardData.items;
-        if (!items) return;
-        for (const it of Array.from(items)) {
-          if (it.type && it.type.indexOf("image/") === 0) {
-            e.preventDefault(); const b = it.getAsFile(); if (b) bgUseBlob(b); return;
-          }
-        }
+        const file = bgPastedFile(e);
+        if (file) { e.preventDefault(); bgUseFile(file); }
       });
     }
     if (bgDimInput) bgDimInput.addEventListener("input", () => applyBgDim(bgDimInput.value));
@@ -9876,21 +9945,20 @@
       if (e.defaultPrevented) return;                    // already handled (drop zone / link box)
       if (!settingsPanel || settingsPanel.dataset.open !== "1") return;
       if (document.activeElement === bgUrlInput) return; // let its own handler decide
-      const items = e.clipboardData && e.clipboardData.items;
-      if (!items) return;
-      for (const it of Array.from(items)) {
-        if (it.type && it.type.indexOf("image/") === 0) {
-          e.preventDefault(); const b = it.getAsFile(); if (b) bgUseBlob(b); return;
-        }
-      }
+      const file = bgPastedFile(e);
+      if (file) { e.preventDefault(); bgUseFile(file); }
     });
 
     // Sync the Settings UI to whatever's stored (the <head> script already
     // applied --wall-img/--wall-dim + data-wall before paint, so we don't
     // re-set --wall-img here and risk altering the exact stored string).
     (function initBgUi() {
-      let saved = null, dim = 35, seeThru = 0, frost = PANEL_FROST_DEFAULT;
-      try { saved = localStorage.getItem(BG_IMG_KEY); } catch (e) { /* ignore */ }
+      let saved = null, hasFile = false, videoUrl = null, dim = 35, seeThru = 0, frost = PANEL_FROST_DEFAULT;
+      try {
+        saved = localStorage.getItem(BG_IMG_KEY);
+        hasFile = localStorage.getItem(BG_FILE_KEY) === "1";
+        videoUrl = localStorage.getItem(BG_VIDEO_KEY);
+      } catch (e) { /* ignore */ }
       try { const d = localStorage.getItem(BG_DIM_KEY); if (d !== null) dim = Number(d); } catch (e) { /* ignore */ }
       try { const s = localStorage.getItem(PANEL_SEETHRU_KEY); if (s !== null) seeThru = Number(s); } catch (e) { /* ignore */ }
       try { const f = localStorage.getItem(PANEL_FROST_KEY); if (f !== null) frost = Number(f); } catch (e) { /* ignore */ }
@@ -9901,7 +9969,24 @@
       // The <head> script already applied a saved --wall-img; adopt it here so
       // the halo is sampled and set for the restored image + see-through.
       updateInkForSrc(saved || null);
+      if (videoUrl) applyBg(videoUrl, { video: true, preview: null });
+      if (hasFile) restoreBgFile(saved);
     })();
+    // Swap the preview for the full file. If that fails, the preview stays.
+    async function restoreBgFile(preview) {
+      const change = bgChange;
+      let url = null;
+      try {
+        const file = await bgStore((store) => store.get("background"));
+        if (!file) return;
+        url = URL.createObjectURL(file.blob);
+        if (!file.video) await (await loadBgMedia(url, false)).decode(); // no blank frame in between
+        if (change === bgChange) applyBg(url, { video: file.video, preview });
+        else URL.revokeObjectURL(url);
+      } catch (e) {
+        if (url) URL.revokeObjectURL(url);
+      }
+    }
 
     // ---- Collapse the sidebar (desktop) -----------------------------------
     // Hide the whole sidebar for a full-width racing view. The state is per

@@ -4110,3 +4110,8 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   usual and it's picked up; a line break makes a smaller second line. Mouse only.
 - 2026-12-27: The header's WPM number uses the normal text color instead of teal,
   like the big WPM readout. The calendar keeps teal for slower/faster.
+- 2026-12-27: The background can be a WebM or MP4 video (`#wallVideo`, silent and
+  looping), uploaded or by link. Uploaded files now live in IndexedDB (`typro`,
+  up to 100 MB) in original quality; only still pictures over 3840px are scaled
+  down. `typingRace.bgImage` keeps a small preview for the first paint. Before,
+  pictures were cut to 1920px and large GIFs were lost on reload. Client-only.
