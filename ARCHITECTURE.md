@@ -4080,3 +4080,6 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   Next-race players stay below; results still sort by place.
 - 2026-12-27: The race clock and "Next race in N" (`#raceTimer`) sit inside the
   typing panel's top-left corner on every layout, mirroring Spectate, instead of floating outside the panel's top right.
+- 2026-12-27: Clicking your name in the header edits it in place (`#usernameInput`
+  over `#usernameDisplay`) instead of opening Settings. Enter or clicking away
+  saves, Escape cancels. The Settings name field still works too. Client-only.

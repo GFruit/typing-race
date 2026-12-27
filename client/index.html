@@ -195,13 +195,24 @@
     }
     #settingsBtn:hover { transform: rotate(25deg) scale(1.1); }
     #settingsBtn:focus-visible { outline: 2px solid var(--c-info); outline-offset: 1px; }
-    /* Read-only username shown in the header so you can always see your name at
-       a glance; editing lives in Settings, and clicking it just opens that. */
+    /* Your name in the header; clicking it edits it in place. The input lies
+       exactly over the label, which stays in the layout (invisible, mirroring
+       the typed text) so the field is always as wide as the name. */
+    #usernameBox { position: relative; display: flex; min-width: 0; }
     #usernameDisplay {
       cursor: pointer; color: var(--c-ink); font-size: 13px; font-weight: 600;
       padding: 4px 8px; border-radius: 8px; border: 1px solid transparent;
-      max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: pre;
+      min-width: 0;
     }
+    #usernameInput {
+      display: none; position: absolute; inset: 0; width: 100%; margin: 0;
+      box-sizing: border-box; padding: 4px 6px 4px 8px; border-radius: 8px;
+      background: var(--c-deep); border: 1px solid var(--c-line2); outline: none;
+      color: var(--c-ink); font: inherit; font-size: 13px; font-weight: 600;
+    }
+    #usernameBox[data-editing="1"] #usernameInput { display: block; }
+    #usernameBox[data-editing="1"] #usernameDisplay { visibility: hidden; min-width: 48px; }
     #usernameDisplay:hover { background: var(--c-line); border-color: var(--c-line2); }
     #usernameDisplay:focus-visible { outline: 2px solid var(--c-info); outline-offset: 1px; }
     #emojiBox { position: relative; }
@@ -1591,8 +1602,13 @@
          350px there's no room for a readable one, so only the avatar stays. */
       #identityBox { min-width: 0; }
       #identityBox > * { flex-shrink: 0; }
-      #identityBox > #usernameDisplay { flex-shrink: 1; min-width: 0; }
-      @media (max-width: 350px) { #identityBox > #usernameDisplay { display: none; } }
+      #identityBox > #usernameBox { flex-shrink: 1; min-width: 0; }
+      @media (max-width: 350px) { #identityBox > #usernameBox { display: none; } }
+      /* Editing: 16px so iOS doesn't zoom the page, and the WPM chip steps
+         aside to give the name the room. */
+      #usernameBox[data-editing="1"] > * { font-size: 16px; }
+      #usernameBox[data-editing="1"] #usernameDisplay { max-width: 180px; }
+      #identityBox:has(#usernameBox[data-editing="1"]) #wpmStat { display: none; }
 
       /* .layout anchors the sheet and its scrim, which are positioned against
          the race area rather than the viewport so neither ever covers the
@@ -2195,6 +2211,7 @@
     /* --- Header ------------------------------------------------------------- */
     html[data-theme="light"] { --head-line: var(--l-line); }
     html[data-theme="light"] #usernameDisplay { color: var(--l-ink); }
+    html[data-theme="light"] #usernameInput { color: var(--l-ink); background: var(--l-card); border-color: var(--l-line); }
     html[data-theme="light"] #usernameDisplay:hover { background: var(--l-inset); border-color: var(--l-line); }
     html[data-theme="light"] #emojiBtn:hover,
     html[data-theme="light"] #settingsAvatar:hover { background: var(--l-inset); }
@@ -2603,7 +2620,10 @@
         <button id="emojiBtn" type="button" title="Choose your racer avatar">🚀</button>
         <div id="emojiPicker"></div>
       </div>
-      <span id="usernameDisplay" tabindex="0" title="Change your name in Settings"></span>
+      <div id="usernameBox">
+        <span id="usernameDisplay" tabindex="0" role="button" title="Change your name"></span>
+        <input id="usernameInput" type="text" maxlength="20" autocomplete="off" spellcheck="false" aria-label="Your name" />
+      </div>
       <div id="settingsBox">
         <button id="settingsBtn" type="button" title="Settings">⚙️</button>
         <div id="settingsPanel" role="dialog" aria-label="Settings">
@@ -3914,7 +3934,9 @@
     const settingsAvatar = document.getElementById("settingsAvatar");
     const nameCount      = document.getElementById("nameCount");
     const regenName      = document.getElementById("regenName");
+    const usernameBox     = document.getElementById("usernameBox");
     const usernameDisplay = document.getElementById("usernameDisplay");
+    const usernameInput   = document.getElementById("usernameInput");
     const chatMessages = document.getElementById("chatMessages");        // scroll container
     const chatMessagesInner = document.getElementById("chatMessagesInner"); // the rows themselves
     const chatForm   = document.getElementById("chatForm");
@@ -5806,12 +5828,13 @@
       // the quote is (re)rendered so the char spans exist to measure against.
       renderGhostCarets(state);
 
-      // Don't yank focus away from the settings panel (e.g. while editing your
-      // username) or the emoji picker (its search box) while either is open.
+      // Don't yank focus away from the settings panel, the emoji picker (its
+      // search box) or the header name while any of them is being used.
       // render() runs on EVERY state patch - several a second during a race -
       // so without these guards a text field inside a popover would lose focus
       // mid-keystroke and be unusable.
-      const inPopover = settingsPanel.dataset.open === "1" || emojiPicker.dataset.open === "1";
+      const inPopover = settingsPanel.dataset.open === "1" || emojiPicker.dataset.open === "1" ||
+        usernameBox.dataset.editing === "1";
       // Skipped on TOUCH DEVICES ONLY, never merely because the window is
       // narrow. A phone only raises its keyboard for a real tap, so focusing
       // from here would produce a focused box with no keyboard behind it - and,
@@ -6860,6 +6883,7 @@
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape" || !room) return;
       if (emojiPicker.dataset.open === "1" || settingsPanel.dataset.open === "1" || sheetOpen) return;
+      if (usernameBox.dataset.editing === "1") return; // Escape cancels the rename
       if (joinBtn.dataset.racing !== "1") return; // not opted in - nothing to leave
       e.preventDefault();
       room.send("setStatus", { racing: false });
@@ -8470,8 +8494,8 @@
     // and whenever the panel closes - so there's no separate Save button.
     usernameDisplay.textContent = myName; // header label; kept in sync on save
 
-    function saveUsernameFromField() {
-      const trimmed = settingsUsername.value.trim().slice(0, 20);
+    function saveUsername(value) {
+      const trimmed = value.trim().slice(0, 20);
       if (!trimmed || trimmed === myName) return;
       myName = trimmed;
       localStorage.setItem(USERNAME_KEY, myName);
@@ -8490,7 +8514,7 @@
 
     // The refresh icon rolls a fresh adjective+noun into the field. It fills the
     // input rather than saving straight away, so it behaves like typing a name:
-    // committed on Enter or when Settings closes (see saveUsernameFromField).
+    // committed on Enter or when Settings closes (see saveUsername).
     regenName.addEventListener("click", (e) => {
       e.stopPropagation();
       const current = settingsUsername.value.trim();
@@ -8511,7 +8535,7 @@
     });
     regenName.addEventListener("animationend", () => regenName.classList.remove("spinning"));
 
-    function openSettings(focusName) {
+    function openSettings() {
       settingsUsername.value = myName; // reflect the current name each open
       updateNameCount();
       // The avatar preview mirrors the header button, which is the one place
@@ -8519,22 +8543,21 @@
       settingsAvatar.textContent = emojiBtn.textContent;
       settingsPanel.dataset.open = "1";
       refreshRaceChrome(); // keep the header out while its popover is open
-      if (focusName) { settingsUsername.focus(); settingsUsername.select(); }
     }
 
     function closeSettings() {
       if (settingsPanel.dataset.open !== "1") return;
-      saveUsernameFromField(); // commit any pending name edit on close
+      saveUsername(settingsUsername.value); // commit any pending name edit on close
       settingsPanel.dataset.open = "0";
       refreshRaceChrome(); // may re-hide the header now the popover is gone
     }
 
-    function toggleSettings(focusName) {
+    function toggleSettings() {
       if (settingsPanel.dataset.open === "1") closeSettings();
-      else openSettings(focusName);
+      else openSettings();
     }
 
-    settingsBtn.onclick = (e) => { e.stopPropagation(); toggleSettings(false); };
+    settingsBtn.onclick = (e) => { e.stopPropagation(); toggleSettings(); };
     settingsClose.onclick = (e) => { e.stopPropagation(); closeSettings(); };
     // The avatar in the Profile field hands off to the existing emoji picker
     // rather than duplicating it. Settings closes first so the two popovers are
@@ -8553,27 +8576,52 @@
       const sw = document.getElementById(row.dataset.switch);
       row.onclick = (e) => { if (e.target !== sw) sw.click(); };
     });
-    // Clicking (or Enter/Space on) the header name opens Settings, focused on
-    // the name field - the old "click your name to change it" affordance.
-    usernameDisplay.onclick = (e) => { e.stopPropagation(); toggleSettings(true); };
+    // Clicking (or Enter/Space on) the header name edits it right there, with
+    // the text selected. Enter or clicking away saves, Escape cancels; an empty
+    // name keeps the old one.
+    function startNameEdit() {
+      usernameInput.value = myName;
+      usernameBox.dataset.editing = "1";
+      usernameInput.focus();
+      usernameInput.select();
+    }
+    function endNameEdit(save) {
+      if (usernameBox.dataset.editing !== "1") return; // hiding the input blurs it again
+      usernameBox.dataset.editing = "0";
+      if (save) saveUsername(usernameInput.value);
+      usernameDisplay.textContent = myName;
+      usernameInput.blur();
+      refreshRaceChrome(); // may hide the header now the edit is over
+    }
+    usernameDisplay.onclick = startNameEdit;
     usernameDisplay.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleSettings(true); }
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); startNameEdit(); }
+    });
+    usernameInput.addEventListener("input", () => {
+      usernameDisplay.textContent = usernameInput.value; // sizes the field
+    });
+    usernameInput.addEventListener("blur", () => endNameEdit(true));
+    usernameInput.addEventListener("keydown", (e) => {
+      if (e.isComposing || (e.key !== "Enter" && e.key !== "Escape")) return;
+      e.preventDefault();
+      e.stopPropagation(); // this Escape is only for the name, not the sheet
+      endNameEdit(e.key === "Enter");
     });
     settingsUsername.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
-        saveUsernameFromField();
+        saveUsername(settingsUsername.value);
         closeSettings();
       } else if (e.key === "Escape") {
         closeSettings();
       }
     });
     // Click anywhere outside the open panel closes it (and commits the name).
-    // The gear and the header name are exempt - they toggle it themselves, so
-    // letting this also fire would close-then-reopen (a flicker).
+    // The gear is exempt - it toggles the panel itself, so letting this also
+    // fire would close-then-reopen (a flicker).
     document.addEventListener("pointerdown", (e) => {
       if (settingsPanel.dataset.open !== "1") return;
-      if (e.target === settingsBtn || e.target === usernameDisplay || settingsPanel.contains(e.target)) return;
+      if (e.target === settingsBtn || settingsPanel.contains(e.target)) return;
       closeSettings();
     });
     document.addEventListener("keydown", (e) => {
@@ -8774,10 +8822,11 @@
       // next race, so the "All tracks" fit check can't briefly flip the arena
       // to the shared track for a frame at each race boundary.
       const inRace = st.phase === "racing" || st.phase === "countdown" || st.phase === "finished";
-      // A settings/emoji popover hangs off the header, so never yank it out from
-      // under an open one.
+      // A settings/emoji popover hangs off the header, and the name is edited in
+      // it, so never yank it out from under either.
       const popoverOpen =
-        settingsPanel.dataset.open === "1" || emojiPicker.dataset.open === "1";
+        settingsPanel.dataset.open === "1" || emojiPicker.dataset.open === "1" ||
+        usernameBox.dataset.editing === "1";
       const want = compactLayout.matches && inRace && iAmRacing && !popoverOpen;
 
       const hidden = document.body.dataset.raceFs === "1";
