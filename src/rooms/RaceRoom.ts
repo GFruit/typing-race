@@ -12,11 +12,10 @@
  *     room creation and every time the room settles back to "waiting", so
  *     the upcoming race's text is visible even before anyone has queued.
  *     That same quote then carries unchanged through "countdown" into
- *     "racing" once at least one player queues (see the matchmaking scope
- *     note near the bottom of this comment for the current threshold).
+ *     "racing" once at least one player opts in.
  *   - Joining the race being set up ("watching" -> "racing") is only allowed
  *     during "waiting"/"countdown", no jumping into one already live (see the
- *     "Queueing" scope note below for what happens instead). Bailing out
+ *     "Next-race" scope note below for what happens instead). Bailing out
  *     ("racing" -> "watching") is always allowed, even mid-race.
  *
  * Step 3 scope (this file, added on top): typing + progress.
@@ -59,135 +58,32 @@
  *     while disconnected - reconnection is about not losing your seat and
  *     identity, not about exempting you from the race's own idle handling.
  *
- * Matchmaking scope (this file, added on top; see match-making.md): capped
- * racer slots + multi-room placement.
- *   - MAX_RACERS caps a room at 5 racer slots; `setStatus({racing:true})` is
- *     silently ignored once they're all taken. Spectators remain uncapped -
- *     they share the room's chat and roster but never occupy a racer slot, so
- *     there's nothing to cap.
- *   - `state.racerCount` mirrors `countRacers()` into synced state (cheap
- *     for clients that want to show "3/5") and is also pushed into the
- *     room's matchmaking metadata via `setMetadata`, which is what
- *     app.config.ts's `.sortBy({"metadata.racerCount": -1})` reads to place
- *     new visitors into the fullest available room first.
- *   - The countdown lock rule: once `state.countdown` drops to
- *     LOCK_AT_COUNTDOWN_SECONDS or less during "countdown", the room calls
- *     `this.lock()`, which pulls it out of matchmaking placement (existing
- *     connections are unaffected; `joinOrCreate` just stops offering this
- *     room to new visitors, who land in another waiting room or spawn a
- *     fresh one instead). Unlocked again the moment the race actually
- *     starts, since a live race is a perfectly fine spectating destination,
- *     and again defensively whenever the room settles back to "waiting"
- *     (covers the countdown being cancelled while locked).
- *   - Solo play / the racer-count threshold: a single queued racer is
- *     enough to start the countdown, full stop, regardless of how many
- *     spectators happen to be sitting in the room (spectators were never
- *     part of the threshold to begin with; see match-making.md's "Solo
- *     Play"). Symmetrically, once running, the countdown/race only
- *     cancels/resets to "waiting" if racerCount drops all the way to 0 -
- *     losing some but not all racers (e.g. two queued, one leaves) just
- *     continues with whoever's left instead of cancelling and forcing a
- *     restart, which used to strand the remaining racer in "waiting" with
- *     no automatic re-trigger.
- *   - Post-race merging: when results end, instead of unconditionally
- *     resetting to "waiting", the room first tries to fold its entire
- *     roster (racers, spectators, and chat - see match-making.md's
- *     "POST-RACE" step) into another room that's currently "waiting" (or
- *     mid-"countdown" but not yet locked - same eligibility as ordinary
- *     new-visitor placement) and has room for this room's racers, killing
- *     this room in the process. Only falls back to the normal
- *     reset-and-wait-here behavior if no such target exists. See
- *     `attemptMerge()`/`findMergeTarget()`. (match-making.md's "Adjusting
- *     Timers" - bumping the countdown back up when racers land in an
- *     already-running one - was tried and then removed: `onRosterChanged()`
- *     had no way to tell a genuine merge/Switch Lobby arrival apart from a
- *     player just spamming their own spectate/rejoin toggle, so the latter
- *     could stall a race indefinitely by keeping the timer perpetually
- *     bumped. The countdown lock rule below is what replaced it - instead
- *     of ever bumping the timer, new arrivals just stop being eligible to
- *     land in a room whose countdown has gotten too low, full stop.)
- *   - Colyseus has no way to transplant a live WebSocket from one Room
- *     instance to another; a merge is really "tell every client which room
- *     to jump to, then disconnect them here." `RaceRoom.instances` (a
- *     static registry, populated in onCreate/onDispose) lets a room reach
- *     other live instances directly, since they all run in the same
- *     process (this whole scheme assumes a single process; it would need
- *     rework, e.g. querying via `matchMaker`/presence instead, to run
- *     across multiple server processes). Each redirected client gets a
- *     `"redirect"` message with the target roomId and whether they were
- *     racing, then the room calls `this.disconnect()`; the client (see
- *     client/index.html) reacts to `"redirect"` by calling
- *     `client.joinById(...)` on the target instead of treating the drop as
- *     a real disconnect, carrying its reconnection token and UI state
- *     (chat log, etc.) forward across the swap.
+ * One lobby (this file, added on top):
+ *   - There is exactly ONE RaceRoom, shared by everyone, with no racer limit.
+ *     It's opened at server start (see index.ts), stays open while empty, and
+ *     onCreate refuses to make a second. This replaced capped rooms with
+ *     matchmaking, merging, lobby switching, seat holds and a waiting list:
+ *     the site is small, and splitting its visitors up made it look empty.
+ *   - A single racer is enough to start the countdown, however many people are
+ *     watching. Once running, the countdown/race only resets if EVERY racer
+ *     drops out; losing some just continues with whoever's left.
  *
- * Seat-reservation scope (this file, added on top): closing the redirect gap.
- *   - Choosing a merge/Switch Lobby target and the redirected client actually
- *     ARRIVING there are separate moments, with a reconnect handshake in
- *     between. Without a hold, findMergeTarget's answer is only advisory: two
- *     rooms whose races end a moment apart both hunt for the fullest room with
- *     space, so they can pick the same target and both be told the same last
- *     seat is free - and whoever landed second lost it.
- *   - `reserveSlots()` (called by the SOURCE room on its chosen target, before
- *     redirecting anyone) holds seats by `Player.clientId`, the only
- *     identifier that survives a redirect - the sessionId is reissued on
- *     arrival. `countCommittedSlots()` = seats sat in + seats held, and every
- *     capacity decision reads it, so an in-room opt-in or a waitlist promotion
- *     can't take a held seat either. `onJoin` claims the hold, which is what
- *     frees the seat for its intended owner and nobody else.
- *   - Holds lapse after SLOT_RESERVATION_MS, purged on every read rather than
- *     by the timer that also gets set: a leaked hold would be strictly worse
- *     than the race it fixes (a phantom seat, permanently unclaimable and
- *     unfreeable), so correctness can't rest on a timer firing. The timer is
- *     only a nudge to re-evaluate so a lapsed hold doesn't leave a waitlister
- *     stuck until some unrelated roster change happens by.
- *
- * Race-queue scope (this file, added on top): a fourth player status,
- * "waitlist" - wanting in when every slot is already taken.
- *   - `setStatus({racing:true})` against a full room no longer does nothing
- *     (which surfaced as a dead "Race Full" button); it puts the player in
- *     LINE, stamped with a `waitlistOrder`. They hold no slot and are counted
- *     by neither `countRacers()` nor `countTakenSlots()` - a waitlisted player
- *     is capacity-wise a spectator, which is what keeps the MAX_RACERS cap
- *     honest while the queue behind it is unbounded.
- *   - `promoteFromWaitlist()` hands each freed slot to the front of the line.
- *     It runs from `onRosterChanged()` (the choke point for Spectate,
- *     departures and switch-aways) and from the AFK sweep. Deliberately NOT
- *     from the race lifecycle: a race ending frees nothing, since its racers
- *     keep their slots for the next one.
- *   - Promotion respects `acceptsNewRacers()` exactly like a normal opt-in, so
- *     coming off the queue mid-race means "queued" for the next race, never
- *     being dropped into one already running.
- *
- * Queueing scope (this file, added on top): a third player status, "queued".
- *   - Opting in is now never refused for timing reasons. When the room can't
- *     add you to the race it's setting up - a live race, a results screen, or
- *     a countdown with LOCK_AT_COUNTDOWN_SECONDS or less to go (see
- *     `acceptsNewRacers()`) - `setStatus({racing:true})` makes you "queued"
- *     instead of doing nothing: you take a racer slot immediately, sit out the
- *     current race entirely, and are moved into the next one wholesale by
- *     `promoteQueuedRacers()` when the room settles back to "waiting". The
- *     only hard refusal left is a genuinely full room (see below).
- *   - Two different counts now exist, and mixing them up is the easy bug here:
- *     `countRacers()` (racing only) drives the RACE LIFECYCLE - start/cancel a
- *     countdown, is a live race still populated, is everyone finished - so a
- *     queued player can never start or sustain a race they aren't in.
- *     `countTakenSlots()` (racing + queued) drives CAPACITY - the MAX_RACERS
- *     cap, merge-target free slots, `state.racerCount`/matchmaking metadata -
- *     so a reserved slot is never handed to someone else.
- *   - It also removes the old "you lose your slot" edges from redirects: a
- *     racing-or-queued player who merges or Switch-Lobbys into a room that
- *     turns out to be mid-race by the time they land arrives "queued" rather
- *     than demoted to spectating (see onJoin).
+ * Next-race scope (this file, added on top): the "queued" status.
+ *   - Opting in is never refused. When you can't be added to the race being set
+ *     up - a live race, a results screen, or a countdown with
+ *     JOIN_CUTOFF_SECONDS or less to go (see `acceptsNewRacers()`) -
+ *     `setStatus({racing:true})` makes you "queued": you sit the current race
+ *     out and `promoteQueuedRacers()` moves you into the next one when the room
+ *     settles back to "waiting".
+ *   - `countRacers()` counts "racing" only, so a queued player can never start
+ *     or sustain a race they aren't in.
  */
 import { Room, Client, CloseCode } from "colyseus";
 import { Delayed } from "@colyseus/timer";
-import type { ArraySchema } from "@colyseus/schema";
 import { RaceState, Player, ChatMessage } from "./schema/RaceState";
 import { QUOTES } from "./quotes";
 
 const COUNTDOWN_SECONDS = 10;
-const MAX_RACERS = 5;
 // A curated pool of racer avatars, used for two things: the random avatar
 // each player gets on join (see onJoin), and the quick-pick suggestions the
 // client shows in its picker. Players are NOT limited to this list - the
@@ -252,19 +148,10 @@ function isEmoji(s: string): boolean {
   }
   return hasPictographic;
 }
-// How late into a countdown a player may still be added to the race it's
-// counting down to. Governs four things uniformly - pulling the room out of
-// Colyseus's own matchmaking (new visitors), excluding it as a merge/Switch
-// Lobby target (findMergeTarget), a redirected client's re-check at actual
-// arrival time (onJoin), and the in-room opt-in (setStatus) - all reading the
-// same number, so no two of those decisions can disagree, and nobody is ever
-// added to a race with only a couple of seconds' notice.
-//
-// Note what missing the cutoff costs, which differs by case: for a NEW visitor
-// it just means landing in some other room (or a fresh one), and for anyone
-// opting in or arriving with a slot it means "queued" - in the next race
-// rather than this one. Nobody is turned away outright by it.
-const LOCK_AT_COUNTDOWN_SECONDS = 3;
+// With this many seconds or less left on the countdown, opting in puts you in
+// the NEXT race ("queued") instead, so nobody is dropped into a race with only a
+// moment's notice. Mirrored in client/index.html for the button's label.
+const JOIN_CUTOFF_SECONDS = 3;
 const RESULTS_SECONDS = 3;
 const RACE_TIMEOUT_MS = 60_000;
 const INACTIVITY_TIMEOUT_MS = 10_000;
@@ -296,13 +183,6 @@ const CHAT_MESSAGE_MAX_LENGTH = 200;
 //     holding a seat 20s beats making reconnection impossible.
 const UNLOAD_GRACE_SECONDS = 1.5;
 const RECONNECTION_GRACE_SECONDS = 20;
-// How long a racer seat is held for a client another room has already
-// redirected here but who hasn't finished connecting yet (see reserveSlots).
-// It only has to cover the redirect's reconnect handshake - well under a
-// second - so this is deliberately generous. A hold nobody ever claims (the
-// tab closed mid-jump) costs the room one seat for this long and no longer.
-const SLOT_RESERVATION_MS = 5000;
-
 // Admin testing tool (see the "spawnBots"/"clearBots" handlers and
 // client/index.html's admin panel). ADMIN_KEY gates every bot action: it must
 // be set in the environment (Render dashboard env var, or `$env:ADMIN_KEY=...`
@@ -333,11 +213,8 @@ const BOT_WOBBLE_PERIOD_MS = 4000;
 const BOT_MAX_START_DELAY_MS = 1200;
 
 export class RaceRoom extends Room {
-  // Every live RaceRoom instance, keyed by roomId. Only valid within a
-  // single process (see the "Post-race merging" doc note above); lets
-  // attemptMerge() reach another room's state/methods directly instead of
-  // going through matchmaker queries.
-  private static instances = new Map<string, RaceRoom>();
+  // The one lobby (see the "One lobby" note at the top).
+  private static lobby: RaceRoom | null = null;
 
   // The synchronized state. Do NOT reassign this later; always mutate it
   // (e.g. this.state.players.set(...)), never `this.state = ...`.
@@ -368,36 +245,16 @@ export class RaceRoom extends Room {
   private correctCharsBySession = new Map<string, number>();
   private lastActivityBySession = new Map<string, number>();
   private nextPlace = 1;
-  // Hands out Player.slotOrder: bumped every time someone takes a racer slot
-  // in this room, so the stamps read as "who opted in first". Never reset -
+  // Hands out Player.slotOrder: bumped every time someone opts into racing,
+  // so the stamps read as "who opted in first". Never reset -
   // it's an ordering key, not a count, and reusing a number would let a new
   // racer tie with (and so reorder against) an existing one.
   private nextSlotOrder = 1;
-  // Same idea for Player.waitlistOrder: the race queue's ordering key. Also
-  // never reset, so a departing waitlister can't free a number that would let
-  // a later arrival tie with (and reorder against) someone already in line.
-  private nextWaitlistOrder = 1;
-  // Set right before attemptMerge() disconnects everyone as part of a
-  // merge's mass teardown; checked by onLeave to skip posting "left the
-  // lobby" for those departures (they're framed as joining wherever they
-  // land instead, never as leaving here).
-  private isMerging = false;
   // sessionIds we've force-terminated in response to a leave beacon (see
   // handleLeaveBeacon). onDrop consumes this to give those the SHORT unload
   // grace: the terminate surfaces as an abnormal 1006 close, which would
   // otherwise look like a network blip and get the longer grace.
   private beaconLeaving = new Set<string>();
-  // sessionIds we're kicking as duplicates of the same browser tab (see
-  // onJoin's clientId dedup); onLeave checks this to skip the "left the lobby"
-  // announcement for them (the tab isn't actually leaving, just shedding a
-  // stale duplicate session).
-  private dedupKicking = new Set<string>();
-  // Seats held for clients that another room has already decided to send here
-  // but that are still mid-reconnect: Player.clientId -> when the hold lapses.
-  // Ephemeral and server-only per the state-minimalism rule - the *number* of
-  // held seats reaches clients through state.racerCount (see
-  // countCommittedSlots/updateRacerCount); this bookkeeping doesn't.
-  private slotReservations = new Map<string, number>();
   // Who has "auto-continue" on: their sessionId sits here while they want to be
   // kept in every race back-to-back, instead of dropping to spectating once a
   // race ends (the default - see demoteFinishedRacers). Purely a per-player
@@ -408,25 +265,15 @@ export class RaceRoom extends Room {
   private autoRaceSessions = new Set<string>();
 
   onCreate(options: any) {
+    // Clients can ask Colyseus for a new room directly, so this is enforced
+    // here rather than assumed.
+    if (RaceRoom.lobby) throw new Error("There is only one lobby.");
+    RaceRoom.lobby = this;
+    // Stay open while empty: the next visitor joins this same room.
+    this.autoDispose = false;
     this.state.phase = "waiting";
     this.assignNewQuote();
-    // Metadata starts in sync with the (empty) synced racerCount; see
-    // updateRacerCount(). Needed here too since that's only called once the
-    // roster actually changes, and app.config.ts's sortBy reads this field
-    // for placement even before this room has anyone in it.
-    this.setMetadata({ racerCount: 0 });
-    RaceRoom.instances.set(this.roomId, this);
     console.log("[RaceRoom] created:", this.roomId);
-
-    // NOTE on multi-room matchmaking: joinOrCreate("race_room") now places
-    // new visitors into whichever unlocked instance already has the most
-    // racers (see app.config.ts's sortBy), spawning a fresh instance once
-    // every existing one is locked (see the countdown lock rule above) or
-    // gone. When the last person in an instance leaves, it's disposed; that's
-    // fine, a new one gets created on demand for the next visitor. If you
-    // later need a room (and its in-memory race state) to survive empty
-    // periods, uncomment:
-    // this.autoDispose = false;
   }
 
   /**
@@ -441,44 +288,22 @@ export class RaceRoom extends Room {
 
       const wantsToRace = !!payload?.racing;
 
-      // Backing out is always allowed, from any of the three "I want in"
-      // states: bailing out of a live race, giving up a reserved slot before
-      // the next race, or leaving the race queue.
+      // Backing out is always allowed, from a live race or from the next one.
       if (!wantsToRace) {
         player.status = "watching";
-        player.waitlistOrder = 0;
         this.onRosterChanged();
         return;
       }
 
-      // Already racing, holding a slot, or in line - opting in again is a
-      // no-op. Without this an extra/duplicate message would re-stamp their
-      // ordering key and jump them to the back of their own list.
+      // Already in: opting in again is a no-op. Without this a duplicate message
+      // would re-stamp slotOrder and jump them to the back of the list.
       if (player.status !== "watching") return;
 
-      // Racer slots are capped at MAX_RACERS, counting queued players (their
-      // slot is already reserved - see Player.status) and seats being held for
-      // players mid-redirect (see reserveSlots), so opting in from in here
-      // can't snatch a seat out from under someone already on their way to it.
-      // With every slot taken, opting in means getting in LINE for one: no
-      // slot is held, and promoteFromWaitlist() moves them in the moment one
-      // frees up. (This used to be a silent refusal, which surfaced
-      // client-side as a dead "Race Full" button.)
-      if (this.countCommittedSlots() >= MAX_RACERS) {
-        player.status = "waitlist";
-        player.waitlistOrder = this.nextWaitlistOrder++;
-        this.onRosterChanged();
-        return;
-      }
-
-      // A slot is free, so the one decision left is: does this put them in the
-      // race being set up right now, or reserve them a slot in the one AFTER
-      // it? A live race, a results screen, or a countdown too far along to
-      // join all become "you're in the next one".
+      // A live race, a results screen, or a countdown too far along to join all
+      // mean "you're in the next one".
       player.status = this.acceptsNewRacers() ? "racing" : "queued";
-      // Stamped here, on taking the slot, rather than when a "queued" player
-      // is later promoted: the queue's whole point is that you're in line from
-      // the moment you opt in, so that's the moment the order is fixed.
+      // Stamped on opting in, not when a "queued" player is later promoted, so
+      // the order is always who opted in first.
       player.slotOrder = this.nextSlotOrder++;
       this.onRosterChanged();
     },
@@ -564,61 +389,6 @@ export class RaceRoom extends Room {
       }
     },
 
-    // User-initiated lobby switch (see match-making.md's "Full Room
-    // Spectators", generalized per user request to always be available,
-    // regardless of current phase or the player's own racing/spectating
-    // status). Always allowed - unlike setStatus's racing transition, there's
-    // no phase gate here; leaving mid-race to go elsewhere is the player's
-    // call. Reuses the exact same "redirect" mechanism as post-race merging
-    // (see attemptMerge()), just for one client instead of the whole room,
-    // and without disconnecting/killing this room.
-    switchLobby: (client: Client) => {
-      const player = this.state.players.get(client.sessionId);
-      if (!player) return;
-
-      // Always requires the target to have a free racer slot right now,
-      // regardless of whether this player is racing, queued or spectating (a
-      // deliberate simplification: guarantees "switch lobby" always lands
-      // somewhere with room to grow, not just any room). An
-      // incomingRacerCount of 1 is exactly "needs at least one free slot" -
-      // the same eligibility findMergeTarget already uses for merges, just
-      // sized for one switching player instead of a whole room's worth.
-      const target = RaceRoom.findMergeTarget(this, 1);
-    // Hold that seat until this client actually lands (see reserveSlots) -
-    // exactly the one seat findMergeTarget was asked to verify. Only for a
-    // player who'll try to claim one on arrival, which is the same condition
-    // as the `resumeRacing` flag below: a spectator switching rooms needs the
-    // target to have room (that's the policy above) but doesn't take a seat
-    // when they get there, so holding one would just idle it for 5 seconds.
-    if (target && player.status !== "watching") target.reserveSlots([player.clientId]);
-      // `soloSwitch: true` distinguishes this (one player leaving alone) from
-      // a whole-room merge's redirect (attemptMerge, no such flag). The
-      // client uses it to decide what to do with its "who's already in my
-      // lobby" set: a solo switcher leaves everyone in this room BEHIND, so
-      // they must forget them (else a person they knew here who later merges
-      // into the destination would be wrongly suppressed as "already known" -
-      // see client/index.html's myKnownClientIds); a merge moves the whole
-      // room together, so those teammates ARE still with you and stay known.
-      client.send("redirect", { roomId: target?.roomId ?? null, resumeRacing: player.status !== "watching", soloSwitch: true });
-
-      // Only this one client leaves (not this.disconnect(), which would
-      // kill the whole room for everyone else still here). Must pass
-      // CloseCode.CONSENTED explicitly: Colyseus's own _onLeave picks
-      // onLeave (final, real cleanup) vs onDrop (this room's onDrop always
-      // calls allowReconnection - see above) purely by close code, and
-      // client.leave()'s default code is a plain 1000, which routes through
-      // onDrop. That was letting the client-side SDK's own automatic
-      // reconnection (unrelated to this codebase's onDrop/reconnect-token
-      // logic - see @colyseus/sdk's Room.reconnection) silently reconnect
-      // to the room being switched away from a moment later, resurrecting
-      // its listeners alongside the new room's and making the UI flicker
-      // between both rooms' state until the old one's race ended (found via
-      // manual testing). CONSENTED skips onDrop entirely, so this session
-      // is really, finally gone, exactly like the player clicking a normal
-      // "leave" would be - no reconnection offered, none attempted.
-      client.leave(CloseCode.CONSENTED);
-    },
-
     // ---- Admin testing tool (see ADMIN_KEY, and client/index.html's admin
     // panel). Both handlers are gated on the shared secret: an unset ADMIN_KEY
     // or a mismatched `key` is silently rejected, so nobody without the key can
@@ -626,9 +396,8 @@ export class RaceRoom extends Room {
     // real synced Player entries, so they appear and behave like ordinary
     // players to everyone in the room. ----
 
-    // Populate the room with simulated players. `racers` of them take a racer
-    // slot (subject to MAX_RACERS - overflow lands on the waitlist, the same as
-    // real opt-ins), `spectators` of them just watch, and racer bots type at
+    // Populate the room with simulated players. `racers` of them opt in like a
+    // real player would, `spectators` of them just watch, and racer bots type at
     // roughly `wpm` (jittered per bot). Replies with a "botResult" ack the panel
     // shows.
     spawnBots: (client: Client, payload: { key?: string; racers?: number; spectators?: number; wpm?: number }) => {
@@ -647,28 +416,16 @@ export class RaceRoom extends Room {
 
       let addedRacing = 0;
       let addedQueued = 0;
-      let addedWaitlist = 0;
       let addedWatching = 0;
 
-      // Racer bots first so they claim the free slots before spectators (spawn
-      // order otherwise wouldn't matter, but this keeps the counts predictable).
       const wantRacer = Math.min(racers, total);
       const wantSpectator = total - wantRacer;
 
       for (let i = 0; i < wantRacer; i++) {
         const p = this.makeBotPlayer(wpm);
-        // Same slot logic real opt-in uses (see setStatus): a free committed
-        // slot means racing-or-queued (by acceptsNewRacers), otherwise get in
-        // line. Bots respect the cap exactly like players do.
-        if (this.countCommittedSlots() < MAX_RACERS) {
-          p.status = this.acceptsNewRacers() ? "racing" : "queued";
-          p.slotOrder = this.nextSlotOrder++;
-          if (p.status === "racing") addedRacing++; else addedQueued++;
-        } else {
-          p.status = "waitlist";
-          p.waitlistOrder = this.nextWaitlistOrder++;
-          addedWaitlist++;
-        }
+        p.status = this.acceptsNewRacers() ? "racing" : "queued";
+        p.slotOrder = this.nextSlotOrder++;
+        if (p.status === "racing") addedRacing++; else addedQueued++;
         this.registerBot(p);
       }
       for (let i = 0; i < wantSpectator; i++) {
@@ -678,16 +435,13 @@ export class RaceRoom extends Room {
         this.registerBot(p);
       }
 
-      // Starts the countdown if racer bots were added into a "waiting" room,
-      // and pushes the new racerCount to clients/matchmaking - the same
-      // re-evaluation any real opt-in triggers.
+      // Starts the countdown if racer bots were added into a "waiting" room.
       this.onRosterChanged();
 
       const parts: string[] = [];
       if (addedRacing) parts.push(`${addedRacing} racing`);
       if (addedQueued) parts.push(`${addedQueued} queued`);
       if (addedWatching) parts.push(`${addedWatching} watching`);
-      if (addedWaitlist) parts.push(`${addedWaitlist} waitlisted (room cap is ${MAX_RACERS})`);
       client.send("botResult", {
         ok: true,
         message: `Spawned ${total} bot${total === 1 ? "" : "s"}: ${parts.join(", ")}.`,
@@ -696,9 +450,8 @@ export class RaceRoom extends Room {
 
     // Add ONE personalised bot with an exact `wpm` and its own `variance` (how
     // much its speed wobbles over the race - see BOT_MAX_VARIANCE). `asSpectator`
-    // drops it straight into Watching; otherwise it takes a racer slot with the
-    // same cap/waitlist logic real opt-in and bulk spawn use. Acked on the shared
-    // "botResult" channel the panel shows.
+    // drops it straight into Watching; otherwise it opts in like a real player.
+    // Acked on the shared "botResult" channel the panel shows.
     spawnCustomBot: (client: Client, payload: { key?: string; wpm?: number; variance?: number; asSpectator?: boolean }) => {
       if (!this.isAdmin(payload?.key)) {
         client.send("botResult", { ok: false, message: "Unauthorized (bad or missing admin key)." });
@@ -712,19 +465,14 @@ export class RaceRoom extends Room {
       if (payload?.asSpectator) {
         p.status = "watching";
         placement = "watching";
-      } else if (this.countCommittedSlots() < MAX_RACERS) {
-        // Free committed slot: racing or queued, same as a real opt-in / bulk spawn.
+      } else {
         p.status = this.acceptsNewRacers() ? "racing" : "queued";
         p.slotOrder = this.nextSlotOrder++;
         placement = p.status;
-      } else {
-        p.status = "waitlist";
-        p.waitlistOrder = this.nextWaitlistOrder++;
-        placement = `waitlisted (room cap is ${MAX_RACERS})`;
       }
       this.registerBot(p);
       // Same re-evaluation any real opt-in / bulk spawn triggers (may start the
-      // countdown if this bot took a racer slot in a waiting room).
+      // countdown if this bot is a racer in a waiting room).
       this.onRosterChanged();
 
       const variancePct = Math.round(variance * 100);
@@ -903,12 +651,6 @@ export class RaceRoom extends Room {
       p.status = "watching";
       p.afk = true;
     }
-    // Slots just freed, so the race queue advances into them (as "queued" -
-    // acceptsNewRacers() is false mid-race - so this can't drop someone into
-    // a race already underway, nor affect the countRacers() checks below).
-    this.promoteFromWaitlist();
-    this.updateRacerCount();
-
     if (this.countRacers() === 0) {
       this.resetToWaiting();
     } else if (this.allRacersFinished()) {
@@ -974,12 +716,10 @@ export class RaceRoom extends Room {
     if (anyFinishedNow && this.allRacersFinished()) this.endRace();
   }
 
-  onJoin(client: Client, options: { name?: string; resumeRacing?: boolean; clientId?: string; emoji?: string; autoRace?: boolean }) {
+  onJoin(client: Client, options: { name?: string; clientId?: string; emoji?: string; autoRace?: boolean }) {
     const player = new Player();
-    // Re-assert this client's auto-continue preference for the room it's
-    // landing in: the flag lives client-side (localStorage) and is sent on
-    // every join, including a merge/Switch Lobby redirect, so it carries across
-    // room swaps that the server-only autoRaceSessions set otherwise wouldn't.
+    // The auto-continue preference lives client-side (localStorage) and is sent
+    // on every join.
     if (options?.autoRace) this.autoRaceSessions.add(client.sessionId);
     else this.autoRaceSessions.delete(client.sessionId);
     player.name = (options?.name || "guest").toString().slice(0, 20);
@@ -989,79 +729,32 @@ export class RaceRoom extends Room {
     // otherwise assign a fresh random one.
     const requestedEmoji = (options?.emoji ?? "").toString().trim();
     player.emoji = isEmoji(requestedEmoji) ? requestedEmoji : randomEmoji();
-    // Falls back to the (session-scoped) sessionId if the client somehow
-    // didn't send one; only degrades the "don't re-announce a known
-    // teammate" feature for that one join, doesn't break anything else.
+    // Falls back to the sessionId if the client didn't send one; that only
+    // degrades how its joins/leaves are announced.
     player.clientId = (options?.clientId || client.sessionId).toString().slice(0, 64);
-    // Ordinarily everyone starts as a spectator; the one exception is a
-    // client arriving via a post-race merge/Switch Lobby redirect (see
-    // attemptMerge()/the "switchLobby" handler), which passes `resumeRacing`
-    // to preserve "this player wanted a racer slot" across the room swap -
-    // set for anyone who was racing OR queued over there, since both mean the
-    // same thing on arrival: put me in a race here.
-    //
-    // Whether that's still honorable is re-checked here rather than trusted
-    // from the redirect, because the target's roster/countdown can shift in
-    // the gap between the redirect decision and this join (an unrelated
-    // visitor taking the last slot, or the countdown ticking past
-    // LOCK_AT_COUNTDOWN_SECONDS - findMergeTarget only checked those at
-    // *selection* time). A free slot is the hard requirement; missing it means
-    // spectating. Missing only acceptsNewRacers() - landing mid-race, on a
-    // results screen, or in a countdown's final seconds - is no longer fatal
-    // though: that's exactly what "queued" is for, so they keep their slot and
-    // race in the next one instead of silently losing it.
-    //
-    // A seat held for this exact client (see reserveSlots) is claimed first,
-    // which is what makes the re-check below pass for them: dropping the hold
-    // frees the very seat it was protecting, and only for whoever it was held
-    // for. Claimed on ANY arrival, not just one still wanting to race - a
-    // client that changed its mind in transit must release the hold rather
-    // than leave the seat idling until it lapses.
-    const claimedReservation = this.slotReservations.delete(player.clientId);
-    const wantsIn = !!options?.resumeRacing;
-    const wantsSlot = wantsIn && this.countCommittedSlots() < MAX_RACERS;
-    player.status = !wantsIn ? "watching"
-      : !wantsSlot ? "waitlist" // arrived wanting in, but the slots are gone: get in line rather than lose the intent entirely
-      : this.acceptsNewRacers() ? "racing" : "queued";
-    // Arriving with a slot counts as taking one here (this room's ordering is
-    // its own - a merged-in racer takes their place behind whoever was already
-    // racing here, in arrival order).
-    if (wantsSlot) player.slotOrder = this.nextSlotOrder++;
-    else if (wantsIn) player.waitlistOrder = this.nextWaitlistOrder++;
+    // Everyone arrives as a spectator (Player.status's default).
     this.state.players.set(client.sessionId, player);
 
-    // Dedup by clientId: one browser tab (its persistent clientId) must never
-    // appear twice in the same room. A rare client-side race on rapid Switch
-    // Lobby can land two sessions for the same tab; kick the older one(s) so
-    // the player never shows up duplicated in a lobby. Only runs when a real
-    // clientId was sent - the sessionId fallback is unique per session, so this
-    // can never false-match across genuinely different tabs. The kicked
-    // session's "left the lobby" is suppressed (see dedupKicking / onLeave):
-    // the tab isn't leaving, just shedding a stale duplicate.
+    // One browser tab must never appear twice. A tab that comes back as a new
+    // session while its old one is still inside the reconnection grace would, so
+    // drop the older one. Taking its Player out of state here also keeps onLeave
+    // from announcing a departure: the tab isn't leaving. Only runs when a real
+    // clientId was sent; the sessionId fallback is unique per session.
     if (options?.clientId) {
-      for (const c of this.clients) {
-        if (c.sessionId === client.sessionId) continue;
-        const other = this.state.players.get(c.sessionId);
-        if (other && other.clientId === player.clientId) {
-          this.dedupKicking.add(c.sessionId);
-          // Remove from the synced state SYNCHRONOUSLY so the duplicate never
-          // shows in the roster, not even for the one broadcast before the
-          // async connection close lands - otherwise a continuous Switch-Lobby
-          // spam keeps a transient duplicate visible the whole time. onLeave's
-          // own delete then no-ops.
-          this.state.players.delete(c.sessionId);
-          c.leave(CloseCode.CONSENTED);
-        }
+      const stale: string[] = [];
+      this.state.players.forEach((p, sessionId) => {
+        if (sessionId !== client.sessionId && p.clientId === player.clientId) stale.push(sessionId);
+      });
+      for (const sessionId of stale) {
+        this.state.players.delete(sessionId);
+        // Undefined if that session had already dropped.
+        this.clients.find((c) => c.sessionId === sessionId)?.leave(CloseCode.CONSENTED);
       }
+      if (stale.length) this.onRosterChanged(); // it may have been racing
     }
 
     this.postSystemMessage(`${player.name} joined the lobby.`, player.clientId, false);
     console.log(`[RaceRoom] ${player.name} joined, ${this.state.players.size} online`);
-    // Only if they took a slot (racing or queued): a plain spectator changes
-    // neither the racer count nor the phase, so there's nothing to re-evaluate.
-    // Unless they arrived holding a reservation and DIDN'T take a slot - then
-    // releasing it just freed one, which the waitlist should get a shot at.
-    if (player.status !== "watching" || claimedReservation) this.onRosterChanged();
   }
 
   /**
@@ -1102,24 +795,18 @@ export class RaceRoom extends Room {
     // Reached either for a consented leave, or once a dropped client's
     // reconnection window (see onDrop) elapses without them coming back.
     const player = this.state.players.get(client.sessionId);
-    // Skip the "left" announcement during a post-race merge's mass teardown
-    // (see attemptMerge's `isMerging` flag): every remaining client leaves
-    // simultaneously as part of the SAME event there, not individually, and
-    // the whole point of a merge is that it never reads as anyone "leaving" -
-    // they're framed as joining wherever they land instead (see onJoin). Not
-    // gated by close code: a Switch Lobby departure ALSO uses
-    // CloseCode.CONSENTED (same as a merge's mass disconnect) but SHOULD
-    // post "left the lobby" here, so the two can't be told apart that way.
-    // Also skip it for a duplicate-session kick (see onJoin's clientId dedup):
-    // the tab isn't leaving, we're just shedding a stale duplicate of it.
-    const wasDedupKick = this.dedupKicking.delete(client.sessionId);
-    if (player && !this.isMerging && !wasDedupKick) {
-      this.postSystemMessage(`${player.name} left the lobby.`, player.clientId, true);
-    }
+    // Already gone if onJoin dropped it as a stale duplicate.
+    if (player) this.postSystemMessage(`${player.name} left the lobby.`, player.clientId, true);
     this.state.players.delete(client.sessionId);
     // Forget their auto-continue preference for this room; a returning client
     // re-asserts it on its next join (see onJoin).
     this.autoRaceSessions.delete(client.sessionId);
+    // The room outlives its visitors, so when the last real one leaves, drop the
+    // admin's test setup - otherwise bots would race on forever for the next one.
+    if (this.state.players.size === this.botSessions.size) {
+      for (const sessionId of [...this.botSessions]) this.removeBot(sessionId);
+      this.afkKickDisabled = false;
+    }
     console.log(`[RaceRoom] left, ${this.state.players.size} online`);
     this.onRosterChanged();
   }
@@ -1129,31 +816,17 @@ export class RaceRoom extends Room {
     this.wpmTicker?.clear();
     this.raceTimeoutTimer?.clear();
     this.botTicker?.clear();
-    RaceRoom.instances.delete(this.roomId);
+    if (RaceRoom.lobby === this) RaceRoom.lobby = null;
     console.log("[RaceRoom] disposed:", this.roomId);
   }
 
   /** Re-evaluate the phase after a join/leave/status change. */
   private onRosterChanged() {
-    // First, because this is the choke point every slot-freeing path runs
-    // through (Spectate, a departure, a switch away): whoever's next in line
-    // takes the slot before anything below counts racers, so a promotion into
-    // an empty "waiting" room starts that room's countdown in this same pass.
-    this.promoteFromWaitlist();
-
     const racerCount = this.countRacers();
-    this.updateRacerCount();
 
-    // A single queued racer is enough to start the countdown, regardless of
-    // how many spectators are around (see match-making.md's "Solo Play");
-    // spectators were never part of the threshold, they just share the
-    // chat/roster without occupying a racer slot. Post-race merging
-    // (separate step) is what's meant to fold a solo racer into a
-    // multiplayer lobby afterward. Once running, the countdown/race only
-    // cancels/resets if EVERY racer drops out (racerCount reaches 0) - losing
-    // some but not all racers just continues with whoever's left, instead of
-    // cancelling and waiting to restart (which used to introduce a stall
-    // whenever a racer left a 2+ person countdown/race).
+    // One racer is enough to start, however many people are watching. Once
+    // running, only EVERY racer dropping out resets it; losing some continues
+    // with whoever's left.
     if (this.state.phase === "waiting" && racerCount >= 1) {
       this.startCountdown();
     } else if (this.state.phase === "countdown" && racerCount === 0) {
@@ -1162,8 +835,7 @@ export class RaceRoom extends Room {
       // Everyone bailed to spectate mid-race. Nothing left to race.
       this.resetToWaiting();
     } else if (this.state.phase === "racing" && this.allRacersFinished()) {
-      // A racer leaving (Switch Lobby / disconnect) or bailing to spectate
-      // mid-race can leave everyone who's STILL in the race already finished.
+      // A racer leaving or bailing to spectate mid-race can leave everyone who's STILL in the race already finished.
       // Without this, endRace() would only ever fire from the last finisher's
       // own typeProgress (which already happened, back when this now-departed
       // racer was still going) or the full RACE_TIMEOUT_MS - so the finishers
@@ -1176,12 +848,9 @@ export class RaceRoom extends Room {
   }
 
   /**
-   * How many players are in the race currently being set up or run. This is
-   * the RACE LIFECYCLE number - what decides whether a countdown starts,
-   * cancels, or a live race has anyone left in it - so it deliberately
-   * excludes "queued" players, who belong to the race after this one and
-   * mustn't be able to keep the current one alive (or start one) on their own.
-   * For "is there room for one more", use countTakenSlots() instead.
+   * How many players are in the race currently being set up or run. Excludes
+   * "queued" players, who belong to the race after this one and mustn't be able
+   * to start or sustain the current one.
    */
   private countRacers(): number {
     let count = 0;
@@ -1192,114 +861,13 @@ export class RaceRoom extends Room {
   }
 
   /**
-   * How many of MAX_RACERS's slots are spoken for: racers PLUS queued players,
-   * since queueing reserves a real slot the moment it's taken (see
-   * Player.status). This is the CAPACITY number - every "does another racer
-   * fit here" decision reads it, whether that's this room's own opt-in cap,
-   * a merge target's free slots, or a redirected client's arrival re-check.
-   */
-  private countTakenSlots(): number {
-    let count = 0;
-    this.state.players.forEach((p) => {
-      if (p.status === "racing" || p.status === "queued") count++;
-    });
-    return count;
-  }
-
-  /**
-   * Holds one racer seat here for each of `clientIds` (see Player.clientId)
-   * until they arrive or SLOT_RESERVATION_MS elapses.
-   *
-   * Called by the SOURCE room on the target it just picked, before it
-   * redirects anyone (see attemptMerge / the "switchLobby" handler). It closes
-   * the gap between a target being *chosen* and the redirected client actually
-   * *landing*: those are separate moments with a reconnect handshake in
-   * between, and without a hold, findMergeTarget's answer is only advisory.
-   * Two rooms whose races end a moment apart both look for the fullest room
-   * with space, so they can easily pick the SAME target and be told the same
-   * last seat is free - and whoever's handshake lands second used to lose it
-   * silently. Anything else that could take the seat meanwhile (a spectator
-   * here clicking Join, a waitlist promotion) is held off the same way, since
-   * every capacity decision reads countCommittedSlots().
-   *
-   * Keyed by clientId rather than sessionId deliberately: a redirect issues a
-   * brand new sessionId on arrival, while clientId is stable for the whole
-   * browser tab - it's the only identifier that survives the jump.
-   *
-   * Reserve exactly what was checked for: whatever count findMergeTarget was
-   * asked to verify is what may be held, or a room could reserve seats whose
-   * existence nobody ever confirmed.
-   */
-  private reserveSlots(clientIds: string[]) {
-    const expiresAt = Date.now() + SLOT_RESERVATION_MS;
-    for (const clientId of clientIds) {
-      if (clientId) this.slotReservations.set(clientId, expiresAt);
-    }
-    // Holding a seat doesn't change who's racing, so there's no phase to
-    // re-evaluate - but the room IS fuller now, for clients and for
-    // matchmaking placement alike.
-    this.updateRacerCount();
-    // Purely a nudge to re-evaluate once these lapse, so a hold nobody claimed
-    // doesn't leave the room showing itself as full (and any waitlister stuck
-    // in line) until some unrelated roster change happens along. Correctness
-    // never depends on it firing - see activeReservations.
-    this.clock.setTimeout(() => this.onRosterChanged(), SLOT_RESERVATION_MS + 50);
-  }
-
-  /**
-   * How many held seats are still live, discarding any that have lapsed.
-   *
-   * The purge happens HERE, on every read, rather than in the timer that
-   * reserveSlots sets: a hold then cannot outlive its window even if that
-   * timer never runs (the room disposed, the clock stopped, the callback threw
-   * on the way in). That matters more than it might seem - a leaked hold is
-   * strictly worse than the problem reservations solve, since it would show
-   * the room as permanently fuller than it is, with a phantom seat nobody can
-   * claim and nobody can free.
-   */
-  private activeReservations(): number {
-    const now = Date.now();
-    for (const [clientId, expiresAt] of this.slotReservations) {
-      if (expiresAt <= now) this.slotReservations.delete(clientId);
-    }
-    return this.slotReservations.size;
-  }
-
-  /**
-   * The real capacity number: seats sat in (countTakenSlots) PLUS seats held
-   * for people on their way here (activeReservations). Every "does another
-   * racer fit" decision reads this - the in-room opt-in, waitlist promotion, a
-   * redirected arrival's re-check, and merge-target eligibility - so a held
-   * seat is as spoken for as an occupied one, whoever is asking.
-   *
-   * countTakenSlots() is still the right number for the other question,
-   * "how many of MY people need a seat somewhere" (see attemptMerge), which is
-   * about players and not about holds.
-   */
-  private countCommittedSlots(): number {
-    return this.countTakenSlots() + this.activeReservations();
-  }
-
-  /**
-   * Whether opting in right now lands you in the race being set up, or only
-   * in the queue for the one after it. True while "waiting", and during a
-   * "countdown" that still has more than LOCK_AT_COUNTDOWN_SECONDS to go;
-   * false once a race is live, while results are up, and in the countdown's
-   * final seconds.
-   *
-   * Read by BOTH the in-room opt-in (setStatus) and the arrival check for
-   * redirected clients (onJoin), which is deliberate: it's the same question
-   * either way, and the same threshold that pulls this room out of
-   * matchmaking placement (see LOCK_AT_COUNTDOWN_SECONDS). It used to differ -
-   * someone already in the room could join right up until the race started,
-   * on the reasoning that they'd been watching the countdown and so couldn't
-   * be surprised by it - but now that missing the cutoff means "queued for the
-   * next race" rather than "rejected, stay a spectator", there's nothing left
-   * for that exception to buy them.
+   * Whether opting in right now lands you in the race being set up, or only in
+   * the one after it. False once a race is live, while results are up, and in
+   * the countdown's last JOIN_CUTOFF_SECONDS.
    */
   private acceptsNewRacers(): boolean {
     if (this.state.phase === "waiting") return true;
-    if (this.state.phase === "countdown") return this.state.countdown > LOCK_AT_COUNTDOWN_SECONDS;
+    if (this.state.phase === "countdown") return this.state.countdown > JOIN_CUTOFF_SECONDS;
     return false; // "racing" / "finished"
   }
 
@@ -1307,67 +875,12 @@ export class RaceRoom extends Room {
    * Moves everyone waiting on the next race into it (see Player.status's
    * "queued"). Called from resetToWaiting(), which is the single point where
    * the room starts setting up a fresh race - and thus the moment "the next
-   * race" becomes "this race". Safe to promote all of them unconditionally:
-   * queued players already hold their slots, so racers + queued can never
-   * exceed MAX_RACERS in the first place.
+   * race" becomes "this race".
    */
   private promoteQueuedRacers() {
     this.state.players.forEach((p) => {
       if (p.status === "queued") p.status = "racing";
     });
-  }
-
-  /**
-   * Hands every free racer slot to the front of the race queue (see
-   * Player.status's "waitlist"), in `waitlistOrder`, until either the queue
-   * empties or the slots fill back up.
-   *
-   * Note what does NOT free a slot: a race merely ending. Racers keep their
-   * slots for the next race, so the queue only advances when someone actually
-   * gives one up (Spectate, going AFK mid-race) or leaves the room - which is
-   * why this hangs off onRosterChanged() and the AFK sweep rather than the
-   * race lifecycle.
-   *
-   * A promoted player lands as "racing" or "queued" by the same rule as
-   * opting in normally does (see acceptsNewRacers), so getting in off the
-   * queue mid-race means the next race, not this one. They're stamped a fresh
-   * slotOrder, which puts them at the END of the racer list - correct, since
-   * that's exactly when they took the slot.
-   *
-   * Callers must run updateRacerCount() afterward: this changes who holds a
-   * slot but deliberately doesn't push the count itself, so a caller doing
-   * several roster mutations only syncs once.
-   */
-  private promoteFromWaitlist() {
-    // countCommittedSlots, so a seat being held for someone mid-redirect isn't
-    // handed to the queue out from under them.
-    while (this.countCommittedSlots() < MAX_RACERS) {
-      let next: Player | undefined;
-      this.state.players.forEach((p) => {
-        if (p.status !== "waitlist") return;
-        if (!next || p.waitlistOrder < next.waitlistOrder) next = p;
-      });
-      if (!next) return; // queue empty; the remaining slots just stay open
-      next.status = this.acceptsNewRacers() ? "racing" : "queued";
-      next.slotOrder = this.nextSlotOrder++;
-      next.waitlistOrder = 0;
-    }
-  }
-
-  /**
-   * Pushes the current slot occupancy into both synced state
-   * (`state.racerCount`, for clients) and matchmaking metadata (`setMetadata`,
-   * for the `.sortBy({"metadata.racerCount": -1})` fullest-first placement in
-   * app.config.ts). Call after anything that can change who holds a slot.
-   */
-  private updateRacerCount() {
-    // Held seats included: a room with one is genuinely fuller, and leaving
-    // them out would have the client show "4 / 5" with a Join Race button that
-    // the server then answers with a waitlist spot. Better a count that's
-    // briefly ahead of the visible roster than a button that lies.
-    const racerCount = this.countCommittedSlots();
-    this.state.racerCount = racerCount;
-    this.setMetadata({ racerCount });
   }
 
   /**
@@ -1389,14 +902,6 @@ export class RaceRoom extends Room {
 
     this.countdownTimer = this.clock.setInterval(() => {
       this.state.countdown--;
-      // Countdown lock rule: pull this room out of matchmaking placement once
-      // it's about to start, so a brand new visitor can't land here with only
-      // a couple seconds to get their bearings. Existing connections are
-      // unaffected; this only stops joinOrCreate from offering this room to
-      // people who haven't connected yet.
-      if (this.state.countdown <= LOCK_AT_COUNTDOWN_SECONDS) {
-        this.lock();
-      }
       if (this.state.countdown <= 0) {
         this.startRace();
       }
@@ -1409,8 +914,7 @@ export class RaceRoom extends Room {
     // Keep the same quote: the countdown was cancelled before any race
     // actually ran (e.g. the only queued racer clicked Join then Spectate),
     // so there's nothing to reroll. The quote should only change after a race
-    // is actually run (see resetToWaiting's callers) or on a lobby switch
-    // (which lands you in a different room's quote entirely).
+    // is actually run (see resetToWaiting's callers).
     this.resetToWaiting(false);
   }
 
@@ -1443,9 +947,6 @@ export class RaceRoom extends Room {
     this.lastActivityBySession.clear();
     this.state.phase = "waiting";
     this.state.countdown = 0;
-    // Defensive: covers the countdown being cancelled while already locked
-    // (e.g. players bail out past the 5-second mark). A no-op otherwise.
-    this.unlock();
     // Pick the next race's quote right away so it's visible during "waiting"
     // too, not just once someone queues and the countdown starts - but only
     // when a race actually ran (see the doc comment / pickNewQuote).
@@ -1477,9 +978,6 @@ export class RaceRoom extends Room {
     // `state.quote` has been set (and previewable) since "waiting"; keep the
     // same one for the actual race.
     this.state.phase = "racing";
-    // Unlock: a live race is a perfectly fine spectating destination for a
-    // new visitor (undoes the countdown lock rule above, if it fired).
-    this.unlock();
     this.raceStartedAt = Date.now();
     this.correctCharsBySession.clear();
     this.lastActivityBySession.clear();
@@ -1550,27 +1048,13 @@ export class RaceRoom extends Room {
         // finishing returns you to spectating and you re-opt-in for the next
         // race, so a casual player is never swept into back-to-back races
         // without a fresh "yes". The exception is auto-continue (see
-        // autoRaceSessions) and bots, who stay in. Done here - before the
-        // merge/reset fork below - so both paths see the same settled roster:
-        // demoted players are carried into a merge target as spectators, not
-        // racers, exactly as they'd sit here.
+        // autoRaceSessions) and bots, who stay in.
         this.demoteFinishedRacers();
-        // Try to fold this room's whole roster into another waiting room
-        // first (see attemptMerge()); only fall back to resetting in place
-        // if there's nowhere suitable to merge into. A successful merge
-        // disconnects every client here, which lets Colyseus's normal
-        // autoDispose finish the job, so there's nothing further to do on
-        // this room afterward.
-        if (!this.attemptMerge()) {
-          // Whoever's still holding a slot after the demotion above - the
-          // auto-continue racers and bots kept in, plus anyone who queued
-          // during the race or its results - is now in the next race, and
-          // resetToWaiting's own roster re-evaluation is what starts it. If
-          // nobody is (everyone raced with auto-continue off), the room simply
-          // settles back to "waiting" and sits there, no countdown, until
-          // someone opts in - which is the whole point: no pressure.
-          this.resetToWaiting();
-        }
+        // Whoever's still in after that - auto-continue racers, bots, and
+        // anyone who queued during the race - is in the next race, and
+        // resetToWaiting starts it. If nobody is, the room just sits in
+        // "waiting" until someone opts in.
+        this.resetToWaiting();
       }
     }, 1000);
   }
@@ -1584,10 +1068,7 @@ export class RaceRoom extends Room {
    * "racing" - "queued" players explicitly asked for the next race, so they're
    * promoted normally by resetToWaiting's promoteQueuedRacers().
    *
-   * Called once, at the instant the results countdown ends (see
-   * startResultsCountdown), before the merge/reset fork - so a demoted player
-   * is carried into any merge target as a spectator, matching how they'd sit
-   * if the room reset in place instead.
+   * Called once, when the results countdown ends (see startResultsCountdown).
    */
   private demoteFinishedRacers() {
     this.state.players.forEach((p, sessionId) => {
@@ -1595,104 +1076,6 @@ export class RaceRoom extends Room {
       if (this.isBot(sessionId) || this.autoRaceSessions.has(sessionId)) return;
       p.status = "watching";
     });
-  }
-
-  /**
-   * Post-race merge (see match-making.md's "POST-RACE" step, and the
-   * "Post-race merging" doc note near the top of this file). Looks for
-   * another live room that's "waiting" and has enough free racer slots for
-   * this room's current racers, and if one exists, redirects this room's
-   * ENTIRE roster (racers, spectators, chat) there and kills this room.
-   *
-   * Returns false (does nothing) if there's no one here to move, or no
-   * eligible target exists - the caller falls back to the normal
-   * reset-and-wait-here behavior in that case.
-   */
-  private attemptMerge(): boolean {
-    if (this.clients.length === 0) return false;
-    // Never merge a room that holds admin test bots away: a bot has no socket,
-    // so it can't follow the "redirect" every real client does - it would just
-    // vanish when this room disposes, silently gutting the test field. Keeping
-    // the room put lets the bots (and any real players watching them) race on.
-    // Real rooms merging INTO this one are unaffected and still fine.
-    if (this.botSessions.size > 0) return false;
-
-    // Sized by slots, not just racers: anyone queued here needs a slot over
-    // there too (they're about to be promoted into the target's next race).
-    // countTakenSlots (not committed) is right here - this asks "how many of
-    // MY people need a seat", which is about players, not about any holds this
-    // dying room may itself have taken.
-    const target = RaceRoom.findMergeTarget(this, this.countTakenSlots());
-    if (!target) return false;
-
-    target.mergeChatFrom(this.state.chat);
-
-    // Hold the target's seats before anyone starts reconnecting, so nothing
-    // can take them during the handshake (see reserveSlots). Exactly the
-    // slot-holders findMergeTarget was asked to verify seats for - deliberately
-    // NOT this room's waitlisted players, who have no seat here and were never
-    // counted in the eligibility check. They still travel (with resumeRacing,
-    // like everyone else who wants in) and simply join the target's own queue
-    // if it has no room left for them.
-    const seatSeekers: string[] = [];
-    this.state.players.forEach((p) => {
-      if (p.status === "racing" || p.status === "queued") seatSeekers.push(p.clientId);
-    });
-    target.reserveSlots(seatSeekers);
-
-    for (const client of this.clients) {
-      const player = this.state.players.get(client.sessionId);
-      if (!player) continue;
-      // Tells the client which room to jump to next, and whether it wants a
-      // racer slot there (true for racing, queued AND waitlisted - all three
-      // mean "put me in a race"; the target's onJoin decides which of them
-      // they land as); client/index.html reacts to this by calling
-      // client.joinById(...) instead of treating the disconnect (below) as a
-      // real one.
-      client.send("redirect", { roomId: target.roomId, resumeRacing: player.status !== "watching" });
-    }
-
-    console.log(`[RaceRoom] merging ${this.clients.length} player(s) from ${this.roomId} into ${target.roomId}`);
-    // See isMerging's doc comment: makes onLeave skip "left the lobby" for
-    // the mass disconnect about to happen below.
-    this.isMerging = true;
-    // Disconnects everyone (the redirect messages above are already queued
-    // to send first) and disposes this room once they're gone.
-    this.disconnect();
-    return true;
-  }
-
-  /**
-   * Finds the best merge target for `incomingRacerCount` more racers: among
-   * every other live room that's either "waiting" or already mid-"countdown"
-   * but not yet locked (the same eligibility normal new-visitor matchmaking
-   * placement uses - see app.config.ts's sortBy and the countdown lock rule)
-   * with enough free racer slots, picks the one whose slots are already the
-   * fullest, consistent with the fullest-room-first philosophy used for
-   * new-visitor placement. Free slots and fullness both count queued players
-   * as well as racers (see countTakenSlots), so a target can't be picked on
-   * the strength of slots that are in fact already reserved. A
-   * "racing"/"finished" room is never eligible; merging only ever happens
-   * between races. A target's `onJoin` still separately re-checks all of this
-   * at actual arrival time (this only checked it at selection time), so
-   * whoever lands too close to a countdown room's start gets queued for its
-   * following race instead, or spectates if the slots ran out entirely.
-   */
-  private static findMergeTarget(source: RaceRoom, incomingRacerCount: number): RaceRoom | undefined {
-    let best: RaceRoom | undefined;
-    for (const candidate of RaceRoom.instances.values()) {
-      if (candidate === source) continue;
-      if (candidate.state.phase !== "waiting" && candidate.state.phase !== "countdown") continue;
-      if (candidate.locked) continue;
-      // Committed, not merely occupied: a candidate holding seats for players
-      // another room is already sending has that many fewer to offer us. This
-      // is what stops two rooms finishing a moment apart from both being
-      // promised the same last seat (see reserveSlots).
-      const freeSlots = MAX_RACERS - candidate.countCommittedSlots();
-      if (incomingRacerCount > freeSlots) continue;
-      if (!best || candidate.countCommittedSlots() > best.countCommittedSlots()) best = candidate;
-    }
-    return best;
   }
 
   /**
@@ -1720,8 +1103,8 @@ export class RaceRoom extends Room {
    * at all, so it still falls back to ping-timeout + the longer grace.
    */
   static handleLeaveBeacon(roomId: string, sessionId: string, token: string): void {
-    const room = RaceRoom.instances.get(roomId);
-    if (!room) return;
+    const room = RaceRoom.lobby;
+    if (!room || room.roomId !== roomId) return;
     const client = room.clients.find((c) => c.sessionId === sessionId);
     if (!client) return;
     // The client's `room.reconnectionToken` joins the raw token with the roomId
@@ -1747,43 +1130,7 @@ export class RaceRoom extends Room {
     else client.leave(1001);
   }
 
-  /**
-   * Copies another (dying) room's chat history into this room's, so the
-   * merged room doesn't lose context. Only real messages (`system: false`)
-   * are copied - "X joined the lobby" announcements describe an arrival
-   * into THAT specific (now-dying) room, not this one, and replaying them
-   * here caused real duplicate-looking messages: found via user testing
-   * that a player who'd since left the dying room (e.g. via an earlier
-   * Switch Lobby) would see their own stale "joined" announcement from
-   * that old room resurface as if new once its history got merged in,
-   * since a client already sitting in the target room sees a merge's
-   * pushed history as fresh array entries regardless of how old the
-   * copied message's original `sentAt` is. Every player who's actually
-   * arriving in THIS room already gets their own fresh, correct "joined
-   * the lobby" from this room's own onJoin - no need to also carry over
-   * announcements about a different room's arrivals. Appended in arrival
-   * order (not re-sorted by `sentAt`) rather than reordered into a single
-   * chronological interleave: `ArraySchema.sort()` on a Schema-typed array
-   * turned out to corrupt the encoder's refId bookkeeping mid-flight (a
-   * decode-time "refId not found" warning on connected clients, found via
-   * manual testing) - not worth chasing for what's a cosmetic ordering
-   * nicety on a rare event. Re-capped at CHAT_HISTORY_LIMIT same as any
-   * normal chat growth.
-   */
-  private mergeChatFrom(incoming: ArraySchema<ChatMessage>) {
-    for (const msg of incoming) {
-      if (msg.system) continue;
-      const copy = new ChatMessage();
-      copy.sessionId = msg.sessionId; // stale once merged; harmless, just won't match anyone's "is this me" styling
-      copy.name = msg.name;
-      copy.emoji = msg.emoji;
-      copy.text = msg.text;
-      copy.sentAt = msg.sentAt;
-      this.pushChatMessage(copy);
-    }
-  }
-
-  /** Appends a chat message and re-caps at CHAT_HISTORY_LIMIT. Shared by sendChat, mergeChatFrom, and postSystemMessage. */
+  /** Appends a chat message and re-caps at CHAT_HISTORY_LIMIT. Shared by sendChat and postSystemMessage. */
   private pushChatMessage(msg: ChatMessage) {
     this.state.chat.push(msg);
     while (this.state.chat.length > CHAT_HISTORY_LIMIT) {
@@ -1792,23 +1139,10 @@ export class RaceRoom extends Room {
   }
 
   /**
-   * Posts a "[System] ..." announcement into chat: "X joined the lobby"
-   * (see onJoin) or "X left the lobby" (see onLeave). A join is posted the
-   * exact same way regardless of whether this is a brand new visitor or
-   * someone arriving via a post-race merge/Switch Lobby redirect - see
-   * match-making.md's "Always Frame Joins the Same Way".
-   *
-   * `aboutClientId` tags which player (by their persistent `clientId`, not
-   * their per-join Colyseus sessionId - see Player.clientId's doc comment)
-   * this announcement concerns, so a client can recognize a join/leave
-   * about a specific person across a merge/redirect and decide whether to
-   * show it: nobody should ever see an announcement about their own
-   * arrival (found via user feedback - after a merge/Switch Lobby
-   * redirect, seeing "You joined the lobby" about yourself reads as
-   * backwards, since from the mover's own perspective they never left),
-   * and nobody who already had this person in their own lobby right
-   * before a merge should see them announced as "joining" again either
-   * (see client/index.html's `myKnownClientIds`).
+   * Posts "X joined the lobby" / "X left the lobby" into chat. `aboutClientId`
+   * is the player it concerns (their Player.clientId), so a client can skip the
+   * announcement of its own arrival, or of someone who was already here (see
+   * client/index.html's `myKnownClientIds`).
    */
   private postSystemMessage(text: string, aboutClientId: string, left: boolean) {
     const msg = new ChatMessage();

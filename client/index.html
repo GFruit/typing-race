@@ -587,7 +587,7 @@
     .layout {
       flex: 1; min-height: 0;
       display: flex;
-      /* Positioning context for the sidebar re-open tab (#sidebarReopen), which
+      /* Positioning context for the sidebar tab (#sidebarTab), which
          floats at the arena's right edge while the sidebar is collapsed. The
          compact layout also relies on this for its sheet/scrim. */
       position: relative;
@@ -736,8 +736,7 @@
     /* Subtle race-timeout clock, tucked in the corner so it doesn't compete
        with the countdown/results banner for attention. */
     #raceTimer {
-      /* right clears the #focusToggle button that sits in the corner. */
-      display: none; position: absolute; top: 18px; right: 54px;
+      display: none; position: absolute; top: 18px; right: 24px;
       font-size: 12px; color: var(--c-faint); font-variant-numeric: tabular-nums;
     }
     #raceTimer[data-visible="1"] { display: block; }
@@ -1167,86 +1166,43 @@
 
     /* --- Collapse the sidebar (desktop) -----------------------------------
        Hide the whole sidebar for a full-width, distraction-free racing view.
-       #sidebarCollapseBtn (in the lobby row) collapses it; the #sidebarReopen
-       tab floating at the arena's right edge brings it back. State lives in
+       #sidebarTab, a tab on the sidebar's outer edge, does both: it stays at the
+       same height and moves with the edge as the sidebar goes. State lives in
        <html data-sidebar="collapsed">, which JS only ever sets on the desktop
        layout (the compact layout has its own bottom sheet and clears it), so
        none of this touches the phone/short layouts. */
     .sidebar { transition: width .22s ease, border-left-width .22s ease; }
     html[data-sidebar="collapsed"] .sidebar { width: 0; border-left-width: 0; overflow: hidden; }
-    /* A quiet icon button pinned to the right of the lobby row (which is
-       position:relative and centre-justifies Switch Lobby, so this rides the
-       edge without shifting it). Desktop only; hidden by the compact @media. */
-    #sidebarCollapseBtn {
-      position: absolute; top: 50%; right: 12px; transform: translateY(-50%);
-      width: 26px; height: 26px; padding: 0; display: grid; place-items: center;
-      background: transparent; color: var(--c-mute); border: 0; border-radius: 7px; cursor: pointer;
-      transition: background .12s ease, color .12s ease;
-    }
-    #sidebarCollapseBtn:hover { background: var(--c-line); color: var(--c-ink); }
-    #sidebarCollapseBtn:focus-visible { outline: 2px solid var(--c-info); outline-offset: 1px; }
-    #sidebarCollapseBtn svg { display: block; }
-    /* The re-open tab: a slim handle on the arena's right edge, shown only while
-       collapsed. Rounded on its left side so it reads as a pull-tab for the
-       hidden panel. */
-    #sidebarReopen {
-      display: none; position: absolute; top: 50%; right: 0; z-index: 30;
+    /* Desktop only; hidden by the compact @media. Rounded on its left side so it
+       reads as attached to the sidebar. */
+    #sidebarTab {
+      display: grid; position: absolute; top: 50%; right: 320px; z-index: 30; /* = .sidebar's width */
       transform: translateY(-50%);
-      width: 22px; height: 52px; padding: 0; place-items: center;
+      width: 20px; height: 52px; padding: 0; place-items: center;
       background: var(--c-shell); color: var(--c-ink3);
       border: 1px solid var(--c-line); border-right: 0; border-radius: 9px 0 0 9px;
-      cursor: pointer; box-shadow: -5px 0 16px -9px rgba(0, 0, 0, .8);
-      transition: background .12s ease, color .12s ease, width .12s ease;
+      cursor: pointer;
+      transition: right .22s ease, background .12s ease, color .12s ease; /* right: in step with .sidebar's width */
     }
-    #sidebarReopen:hover { background: var(--c-hover); color: var(--c-ink); width: 26px; }
-    #sidebarReopen:focus-visible { outline: 2px solid var(--c-info); outline-offset: 2px; }
-    #sidebarReopen svg { display: block; }
-    html[data-sidebar="collapsed"] #sidebarReopen { display: grid; }
+    #sidebarTab:hover { background: var(--c-hover); color: var(--c-ink); }
+    #sidebarTab:focus-visible { outline: 2px solid var(--c-info); outline-offset: 2px; }
+    #sidebarTab svg { display: block; }
+    html[data-sidebar="collapsed"] #sidebarTab { right: 0; }
+    /* The arrow points the way the sidebar will go. */
+    html[data-sidebar="collapsed"] #sidebarTab svg { transform: rotate(180deg); }
     /* Unread-chat dot on the tab, mirroring #lobbyUnread's role on compact. */
-    #sidebarReopenUnread {
+    #sidebarTabUnread {
       position: absolute; top: 5px; right: 4px; width: 7px; height: 7px;
       border-radius: 50%; background: var(--c-accent); box-shadow: 0 0 0 2px var(--c-shell);
     }
-    #sidebarReopenUnread[hidden] { display: none; }
+    #sidebarTabUnread[hidden] { display: none; }
 
-    /* --- Full-screen ("focus") typing view --------------------------------
-       #focusToggle pins to the arena's top-right corner and toggles
-       <html data-focus="1">, which maximises the typing view: the header is
-       reduced to its logo (both layouts) and, on desktop, the sidebar is collapsed too. The
-       button itself always stays (its icon swaps to a "restore" glyph), so
-       there's always a way back. It's independent of the manual sidebar
-       collapse above - focus mode leaves that preference untouched. */
-    #focusToggle {
-      position: absolute; top: 12px; right: 14px; z-index: 5;
-      display: grid; place-items: center; width: 30px; height: 30px; padding: 0;
-      cursor: pointer; color: var(--c-faint); background: transparent;
-      border: 1px solid transparent; border-radius: 8px;
-      transition: background .15s ease-out, color .15s ease-out, border-color .15s ease-out;
-    }
-    #focusToggle:hover { background: var(--c-pop); color: var(--c-ink); border-color: var(--c-line); }
-    #focusToggle:focus-visible { outline: 2px solid var(--c-info); outline-offset: 2px; }
-    #focusToggle svg { display: block; }
-    #focusToggle .focus-exit { display: none; }
-    html[data-focus="1"] #focusToggle .focus-enter { display: none; }
-    html[data-focus="1"] #focusToggle .focus-exit { display: block; }
-    /* The header shrinks to just the logo while focused - see "Full-screen:
-       only the logo stays" near the end of these styles. */
-    /* Collapse the sidebar on desktop (same shape as the manual collapse). The
-       compact sidebar is a bottom sheet that's already tucked off-screen, so
-       the compact @media below restores its width to keep the sheet usable. */
-    html[data-focus="1"] .sidebar { width: 0; border-left-width: 0; overflow: hidden; }
-    /* Full-screen owns the sidebar while it's on, so the manual re-open tab is
-       suppressed here: without this it can still show (if the sidebar was
-       manually collapsed before entering focus) but clicking it does nothing -
-       focus mode's width:0 above wins - which is the confusing dead control.
-       The focus button is the single way back in full-screen. */
-    html[data-focus="1"] #sidebarReopen { display: none; }
     /* --- Keys: every button that does something --------------------------------
        A flat top with a solid side below it. Pressing sinks the key by the same
        distance the side shrinks. Neutral by default; crimson for the actions
        that matter: Play (until you're in - data-racing), Send, and the admin
        panel's main buttons. */
-    .btn, .switch-lobby-btn, .btn-send, .test-buttons button {
+    .btn, .btn-send, .test-buttons button {
       --lip: rgb(var(--k-lip)); --travel: 3px;
       border: 0; cursor: pointer; background: var(--k-key); color: var(--k-key-ink);
       box-shadow: 0 var(--travel) 0 var(--lip);
@@ -1256,18 +1212,18 @@
       --lip: var(--k-accent-lip);
       background: var(--c-accent); color: var(--c-on-accent);
     }
-    :is(.btn, .switch-lobby-btn, .btn-send, .test-buttons button):not(:disabled):hover { filter: brightness(1.07); }
-    :is(.btn, .switch-lobby-btn, .btn-send, .test-buttons button):not(:disabled):active {
+    :is(.btn, .btn-send, .test-buttons button):not(:disabled):hover { filter: brightness(1.07); }
+    :is(.btn, .btn-send, .test-buttons button):not(:disabled):active {
       transform: translateY(calc(var(--travel) - 1px)); box-shadow: 0 1px 0 var(--lip); filter: none;
     }
     @media (prefers-reduced-motion: reduce) {
-      .btn, .switch-lobby-btn, .btn-send, .test-buttons button { transition: none; }
+      .btn, .btn-send, .test-buttons button { transition: none; }
     }
 
     /* The Play button. Size and corners come from its container: #statusSlot or
        #mobileBar. */
     .btn {
-      position: relative; /* anchors #joinBtnBadge */
+      position: relative;
       overflow: hidden;
       display: block; width: 100%; padding: 14px;
       border-radius: 0; font-size: 15px; font-weight: 650; letter-spacing: .01em;
@@ -1282,12 +1238,12 @@
          - idle, or watching a race: the button alone, centered
          - watching a countdown:     beside the number (data-cta="row")
          - results as a spectator:   under the "Next race in" line
-         - holding a next-race slot or in line: same spot, muted
+         - in for the next race:      same spot, muted
          - racing: a small quiet "Spectate" in the panel's top-right corner, so
            the countdown/WPM has the center and it can't be hit by a double
            click on "Join Race". */
     #statusSlot .btn {
-      width: auto; min-width: 210px; padding: 13px 46px; /* side room for the queue badge */
+      width: auto; min-width: 210px; padding: 13px 32px;
       border-radius: 10px; font-size: 17px; flex-shrink: 0;
     }
     #statusSlot .btn:not([data-state="racing"]) { --travel: 5px; }
@@ -1302,45 +1258,26 @@
       min-width: 0; padding: 6px 12px; border-radius: 8px; font-size: 12px;
     }
 
-    /* Race-queue position, pinned to the button's right edge. Absolute rather
-       than a flex sibling so it can't shift the label off center - the label
-       reads the same whether or not a position is showing. Empty (and so
-       invisible) in every state but "in line". */
-    #joinBtnBadge {
-      position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
-      font-size: 13px; font-weight: 650; opacity: .75; font-variant-numeric: tabular-nums;
+    /* The sidebar's top row: Auto-continue, plus whichever icon buttons the
+       sheet needs (close / view toggle). */
+    .sidebar-top {
+      flex-shrink: 0; display: flex; align-items: center; gap: 8px;
+      padding-right: 12px; border-bottom: 1px solid var(--c-line);
+      background: var(--c-strip);
     }
-
-    /* Switch Lobby's own row, above the roster: it's a lobby-level action
-       like the Auto-continue strip above it, not part of the roster
-       below, so it gets the separating space rather than a header to sit in. */
-    .lobby-row {
-      position: relative; /* anchors #sheetViewToggle on the short-sheet layout */
-      flex-shrink: 0; display: flex; justify-content: center;
-      padding: 10px 16px; border-bottom: 1px solid var(--c-line);
-    }
-    .switch-lobby-btn {
-      white-space: nowrap;
-      padding: 5px 12px; border-radius: 8px; font-size: 11px; font-weight: 650;
-      letter-spacing: .02em;
-    }
-    /* The swap icon only stands in for the text at the full-screen tier; the
-       text label carries it everywhere else. */
-    .switch-lobby-icon { display: none; }
 
     /* --- Auto-continue toggle ---------------------------------------------
        A slim opt-in strip at the top of the sidebar. Deliberately quiet when
-       off - a hairline-separated row in the sidebar's own tone - so it never
+       off, in the sidebar's own tone, so it never
        competes with the Join CTA in the typing panel. When ON it picks up a restrained
        accent echo of that CTA (lit icon + the switch on the
        right), so "I'm set to keep racing" reads at a glance without shouting.
        Whole thing is one clickable switch. */
     .auto-continue {
-      flex-shrink: 0;
+      flex: 1; min-width: 0;
       display: flex; align-items: center; gap: 8px;
-      width: 100%; padding: 8px 16px;
-      border: 0; border-bottom: 1px solid var(--c-line);
-      background: var(--c-strip); color: var(--c-strip-ink);
+      padding: 10px 4px 10px 16px;
+      border: 0; background: transparent; color: var(--c-strip-ink);
       font-size: 12px; font-weight: 600; letter-spacing: .015em;
       cursor: pointer; text-align: left;
       transition: background .18s ease, color .18s ease;
@@ -1386,29 +1323,8 @@
     .section-count {
       font-size: 12px; color: var(--c-mute); font-weight: 600; font-variant-numeric: tabular-nums;
     }
-    /* The Watching group needs air above whatever precedes it (the racer list,
-       or the race queue when someone's in line); the first header sits right
-       under the .lobby-row divider and doesn't. */
+    /* The Watching group needs air above it; the first header doesn't. */
     .roster .section-header ~ .section-header { margin-top: 14px; }
-
-    /* Race queue. The rule on top is the divider under the racer list; the
-       one on #waitlistSelf separates my pinned row from the "+N more". Both
-       stop short of the right edge (margin-right) so they read as internal
-       separators rather than as the panel's own borders. */
-    #waitlistBlock {
-      margin-top: 8px; padding-top: 6px;
-      border-top: 1px solid var(--c-line2); margin-right: 16px;
-    }
-    #waitlistBlock[hidden], #waitlistMore[hidden], #waitlistSelf[hidden] { display: none; }
-    /* "+3 more": a count, not a person, so it's deliberately quieter than the
-       rows around it and doesn't get an avatar. */
-    #waitlistMore {
-      padding: 5px 0; font-size: 12px; color: var(--c-mute); font-style: italic;
-    }
-    #waitlistSelf { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--c-line2); }
-    /* The block's own margin-right already holds the rules off the edge, so
-       the rows inside it must not inset their text a second time. */
-    #waitlistBlock li { padding-right: 0; }
 
     ul { list-style: none; margin: 0; padding: 0; }
     /* Roster rows deliberately match a chat line: same 13px/1.4 text, same
@@ -1426,32 +1342,25 @@
     .spectators .empty { opacity: .8; }
 
     /* Adaptive roster density. When the sidebar runs short on height - a
-       crowded lobby (many racers + a long queue + lots of spectators) or the
+       crowded lobby (many racers + lots of spectators) or the
        user zooming the page in - the roster yields to the chat in stages
        rather than squeezing it off the bottom. syncSidebarDensity() sets
        data-density on .roster to the tightest tier the chat can still afford:
        the Watching list shrinks (tier 1), then collapses to just its
-       "Watching N" header count (tier 2+); the queue is trimmed and finally
-       dropped separately, in JS. Desktop column only - the compact sheet
-       scrolls, so it's left at tier 0 (the base rules above). */
+       "Watching N" header count (tier 2). */
     .roster[data-density="1"] .spectators { max-height: 57px; } /* ~2 rows */
-    .roster[data-density="2"] .spectators,
-    .roster[data-density="3"] .spectators,
-    .roster[data-density="4"] .spectators { display: none; }    /* count only */
+    .roster[data-density="2"] .spectators { display: none; }    /* count only */
 
-    /* Trailing label on a roster row: "next race" for a racer holding a slot
-       for the one after this (see Player.status's "queued") - they count
-       toward the "3 / 5" above, so they belong in the list, and the tag is
-       what stops that from reading as "racing right now" - or "queue #2" for
-       a place in line. `.mine` is my own row, in the same cyan the rest of the
-       UI uses for me (.me), so my own position is findable at a glance. */
+    /* Trailing label on a roster row: "next race", for someone who's in the race
+       after this one (Player.status "queued") - it stops them reading as
+       "racing right now". `.mine` is my own row, in the UI's color for me. */
     .roster-tag { margin-left: 6px; font-size: 11px; color: var(--c-mute); font-weight: 600; }
     .roster-tag.mine { color: var(--c-info); }
 
     /* Racer rows gain a right-aligned wpm/AFK/rank column when the arena's
        tracks are hidden or collapsed to one shared track - see
        augmentRacerRowsWithStats(). Only rows augmented that way get this
-       class, so the roster's other lists (queue, spectators) are untouched. */
+       class, so the roster's spectator list is untouched. */
     #racersList li.roster-row-stats {
       display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
     }
@@ -1565,7 +1474,6 @@
       .section-header h2, .section-count, .roster-tag { font-size: 13px; }
       .roster-stat { font-size: 14px; }
       .auto-continue { font-size: 14px; }
-      .switch-lobby-btn { font-size: 13px; }
       /* 3 and 2 rows at the taller 31px row (see .spectators). */
       .spectators { max-height: 93px; }
       .roster[data-density="1"] .spectators { max-height: 62px; }
@@ -1598,10 +1506,8 @@
          and what's left was being shared with the roster, leaving about three
          messages visible. The roster is no use while you're typing INTO the
          chat, so it stands down and the log takes the space; it comes straight
-         back when the field loses focus. The Switch Lobby row STAYS - it carries
-         the only way out (Switch Lobby) and, on the two-view sheet, the
-         players/chat toggle, and a keyboard-driven layout change can strand you
-         on the chat with no other exit if it's hidden.
+         back when the field loses focus. The top row STAYS: on the two-view
+         sheet it carries the players/chat toggle.
          TOUCH, not width - this reclaims room from a keyboard that is covering
          the screen, and a narrow window on a machine with a real keyboard has
          nothing to reclaim. Keying it to the breakpoint made a PC user's
@@ -1660,17 +1566,9 @@
         margin: 4px 0 12px; padding: 12px 14px 14px;
         box-shadow: 0 4px 0 rgba(var(--k-lip), var(--panel-alpha, 1));
       }
-      /* The sidebar collapse is a desktop affordance; the compact layout has
-         its own bottom-sheet toggle, so hide the collapse button here (JS also
-         never sets data-sidebar on compact, so the re-open tab never shows). */
-      #sidebarCollapseBtn { display: none; }
-      /* Focus mode only hides the header on compact - the sidebar here is a
-         bottom sheet that's already tucked away, so restore its width (the
-         desktop collapse rule would otherwise zero the opened sheet). */
-      html[data-focus="1"] .sidebar { width: auto; overflow: visible; }
-      /* The maximize button rides a touch nearer the corner on a phone. */
-      #focusToggle { top: 9px; right: 10px; width: 28px; height: 28px; }
-
+      /* Desktop only: the compact layout has its own bottom-sheet toggle, and JS
+         never sets data-sidebar there. */
+      #sidebarTab { display: none; }
       /* Every tap target opts out of the double-tap-to-zoom delay. */
       button, .btn, li, #usernameDisplay { touch-action: manipulation; }
 
@@ -1724,7 +1622,8 @@
          glyph riding on it at .racer-emoji's compact size, matching desktop. */
       #sharedTrack[data-marker="emoji"] { height: 11px; }
       #sharedTrack[data-marker="emoji"] .shared-caret-emoji { font-size: 17px; }
-      #raceTimer { top: 13px; right: 44px; font-size: 11px; }
+      /* Inside the panel's corner: there is no free space around it here. */
+      #raceTimer { top: 24px; right: 28px; z-index: 1; font-size: 11px; }
 
       #quote { font-size: 17px; letter-spacing: 0; }
       #quote[data-placeholder="1"] { font-size: 15px; }
@@ -1955,7 +1854,6 @@
       }
       /* The join button is an ordinary primary button in a row here. */
       #mobileBar .btn { flex: 1; width: auto; max-width: 460px; padding: 13px; border-radius: 11px; }
-      #mobileBar #joinBtnBadge { right: 12px; }
       #lobbyToggle {
         position: relative; flex-shrink: 0; width: 52px;
         display: grid; place-items: center;
@@ -2052,12 +1950,11 @@
        unread dot. */
     @media (max-width: 820px) and (max-height: 560px),
            (max-height: 520px) and (pointer: coarse) {
-      /* The view toggle, pinned to the right of the always-visible Switch Lobby
-         row (which anchors it - see .lobby-row position:relative). Icon only:
+      /* The view toggle, at the right of the always-visible top row. Icon only:
          the aria-label carries the meaning, the picture carries the rest. */
       #sheetViewToggle {
         display: grid; place-items: center;
-        position: absolute; top: 50%; right: 12px; transform: translateY(-50%);
+        position: relative; flex-shrink: 0; /* anchors #sheetViewUnread */
         width: 34px; height: 30px; padding: 0;
         background: var(--k-key); color: var(--k-key-ink); box-shadow: 0 3px 0 rgb(var(--k-lip));
         border: 0; border-radius: 9px; cursor: pointer;
@@ -2077,8 +1974,8 @@
       }
       #sheetViewUnread[hidden] { display: none; }
 
-      /* Chat view (the default): the log fills the sheet below the Switch Lobby
-         row; the roster stands down. Switch Lobby itself stays put. */
+      /* Chat view (the default): the log fills the sheet below the top
+         row; the roster stands down. */
       .sidebar[data-sheet-view="chat"] .roster { display: none; }
       /* Players view: the roster fills the sheet and scrolls as one list; the
          chat panel stands down. The Watching group drops to just its header
@@ -2123,30 +2020,18 @@
       .sidebar::before { display: none; }
       /* Nothing behind the sheet to dim anymore - it covers everything. */
       #sheetScrim { display: none !important; }
-      /* The Close affordance, mirrored opposite the view toggle on the always-
-         visible top row. Only exists at this size, where it's the sole way out
+      /* The Close affordance, opposite the view toggle on the always-visible
+         top row. Only exists at this size, where it's the sole way out
          of the overlay besides Escape. */
       #sheetClose {
         display: grid; place-items: center;
-        position: absolute; top: 50%; left: 12px; transform: translateY(-50%);
+        flex-shrink: 0; margin-left: 12px;
         width: 34px; height: 30px; padding: 0;
         background: var(--k-key); color: var(--k-key-ink); box-shadow: 0 3px 0 rgb(var(--k-lip));
         border: 0; border-radius: 9px; cursor: pointer;
       }
       #sheetClose:focus-visible { outline: 2px solid var(--c-info); outline-offset: 2px; }
       #sheetClose svg { display: block; }
-
-      /* On a very narrow, heavily-zoomed screen the full "Switch Lobby" text
-         button (centered in the row) grew wide enough to run under the Close
-         and view-toggle buttons pinned at the row's edges. Here it collapses to
-         the same 34px icon button as those two, so all three sit clear of each
-         other. */
-      #switchLobbyBtn {
-        display: grid; place-items: center;
-        width: 34px; height: 30px; padding: 0; border-radius: 9px;
-      }
-      .switch-lobby-text { display: none; }
-      .switch-lobby-icon { display: block; }
 
       /* The Send button is dead weight here: Enter (the keyboard's "Send" key,
          see enterkeyhint) already submits, and dropping it lets the input span
@@ -2315,24 +2200,20 @@
 
 
     /* Auto-continue toggle, light theme. */
+    html[data-theme="light"] .sidebar-top { background: transparent; }
     html[data-theme="light"] .auto-continue {
       background: var(--l-shell); color: var(--l-soft); border-bottom-color: var(--l-line);
     }
     html[data-theme="light"] .auto-continue:hover:not(:disabled) { background: var(--l-inset); color: var(--l-ink); }
     html[data-theme="light"] .auto-continue[aria-checked="true"] { color: var(--l-ink); }
 
-    /* Focus-mode button, light theme. */
-    html[data-theme="light"] #focusToggle { color: var(--l-faint); }
-    html[data-theme="light"] #focusToggle:hover { background: var(--l-inset); color: var(--l-ink); border-color: var(--l-line); }
 
     /* Sidebar collapse controls, light theme. */
-    html[data-theme="light"] #sidebarCollapseBtn { color: var(--l-soft); }
-    html[data-theme="light"] #sidebarCollapseBtn:hover { background: var(--l-inset); color: var(--l-ink); }
-    html[data-theme="light"] #sidebarReopen {
+    html[data-theme="light"] #sidebarTab {
       background: var(--l-shell); color: var(--l-soft); border-color: var(--l-line);
     }
-    html[data-theme="light"] #sidebarReopen:hover { background: var(--l-inset); color: var(--l-ink); }
-    html[data-theme="light"] #sidebarReopenUnread { box-shadow: 0 0 0 2px var(--l-shell); }
+    html[data-theme="light"] #sidebarTab:hover { background: var(--l-inset); color: var(--l-ink); }
+    html[data-theme="light"] #sidebarTabUnread { box-shadow: 0 0 0 2px var(--l-shell); }
 
     /* --- Switches / segmented pickers ------------------------------------- */
     html[data-theme="light"] .switch { background: var(--l-line2); }
@@ -2376,20 +2257,16 @@
     html[data-ink="dark"] #quote span.bad { color: #b31f1f; }
     /* The rest of the arena's type shares the quote's palette and sits on the same see-through ground, so
        it follows the same ink: the phase banner ("Waiting for racers…", "Next
-       race in…"), the big readout's captions/number, the corner race timer and
-       the focus toggle's idle glyph (its hover paints its own background, so
-       that keeps each theme's colours). */
+       race in…"), the big readout's captions/number, the corner race timer. */
     html[data-ink="light"] #phaseBanner,
     html[data-ink="light"] #bigReadout .readout-cap,
-    html[data-ink="light"] #raceTimer,
-    html[data-ink="light"] #focusToggle:not(:hover) { color: #c4c6c6; }
+    html[data-ink="light"] #raceTimer { color: #c4c6c6; }
     html[data-ink="light"] #phaseBanner[data-phase="racing"],
     html[data-ink="light"] #bigReadout .readout-number { color: #ffffff; }
     html[data-ink="light"] #bigReadout[data-mode="countdown"] .readout-number { color: #ff8093; }
     html[data-ink="dark"] #phaseBanner,
     html[data-ink="dark"] #bigReadout .readout-cap,
-    html[data-ink="dark"] #raceTimer,
-    html[data-ink="dark"] #focusToggle:not(:hover) { color: #3f4245; }
+    html[data-ink="dark"] #raceTimer { color: #3f4245; }
     html[data-ink="dark"] #phaseBanner[data-phase="racing"],
     html[data-ink="dark"] #bigReadout .readout-number { color: #111213; }
     html[data-ink="dark"] #bigReadout[data-mode="countdown"] .readout-number { color: var(--l-count); }
@@ -2441,12 +2318,10 @@
     }
     html[data-theme="light"] .sidebar::before { background: var(--l-line2); }
     html[data-theme="light"] .panel { background: var(--l-shell); }
-    html[data-theme="light"] #waitlistMore { color: var(--l-soft); }
     /* Names get a pastel from their emoji (inline, from JS), which is too pale
        on light grey, so darken it. */
     html[data-theme="light"] :is(.player-name, .chat-msg-name) { filter: brightness(.5) saturate(1.6); }
-    html[data-theme="light"] .roster, html[data-theme="light"] .lobby-row { border-bottom-color: var(--l-line); }
-    html[data-theme="light"] #waitlistBlock, html[data-theme="light"] #waitlistSelf { border-top-color: var(--l-line2); }
+    html[data-theme="light"] .roster, html[data-theme="light"] .sidebar-top { border-bottom-color: var(--l-line); }
     html[data-theme="light"] .section-header h2 { color: var(--l-soft); }
     html[data-theme="light"] .section-count { color: var(--l-faint); }
     html[data-theme="light"] li { color: var(--l-ink); }
@@ -2563,6 +2438,7 @@
     html[data-wall="1"] { --head-fill: rgba(var(--k-glass), .5); --head-line: rgba(255, 255, 255, .10); }
     html[data-wall="1"] header { background: var(--head-fill); border-bottom-color: var(--head-line); }
     html[data-wall="1"] .sidebar { background: rgba(var(--k-glass), .84); border-left-color: rgba(255, 255, 255, .10); border-top-color: rgba(255, 255, 255, .10); }
+    html[data-wall="1"] .sidebar-top,
     html[data-wall="1"] .auto-continue:not(:hover) { background: transparent; }
     html[data-wall="1"] .panel { background: transparent; }
     html[data-wall="1"][data-theme="light"] { --head-line: rgba(0, 0, 0, .14); }
@@ -2609,37 +2485,6 @@
         backdrop-filter: blur(calc(var(--chrome-frost, 0) * 20px)) saturate(calc(1 + var(--chrome-frost, 0) * .3));
         -webkit-backdrop-filter: blur(calc(var(--chrome-frost, 0) * 20px)) saturate(calc(1 + var(--chrome-frost, 0) * .3));
       }
-      /* The race view visually starts at the top of the window here, so its
-         maximize button goes up into that corner, just left of the sidebar.
-         Fixed, because the arena clips its overflow, and one above the header
-         (60), which would otherwise take the clicks. Full-screen has no header,
-         so the button's normal spot is already the same height there; with the
-         sidebar collapsed the header's own controls hold the corner, so it
-         stays below them. */
-      html:not([data-sidebar="collapsed"]):not([data-focus="1"]) #focusToggle {
-        position: fixed; top: 12px; right: calc(320px + 12px); z-index: 61;
-      }
-      /* ...and the race clock takes the spot it left. */
-      html:not([data-sidebar="collapsed"]):not([data-focus="1"]) #raceTimer { right: 24px; }
-    }
-
-    /* --- Full-screen: only the logo stays ------------------------------------
-       The header keeps its place in the layout, so nothing can slide under the
-       logo, but drops its fill, its controls and its bottom padding. The logo
-       sits at the same spot as in the normal view, and the restore button shares
-       its row. The doubled attribute outranks the theme and wall-image header
-       rules. A phone race too tight to fit still hides it (data-race-fs). */
-    html[data-focus="1"][data-focus] header {
-      background: none; border-color: transparent; box-shadow: none;
-      backdrop-filter: none; -webkit-backdrop-filter: none;
-      padding-top: 20px; padding-bottom: 0; pointer-events: none;
-    }
-    html[data-focus="1"][data-focus][data-focus] header::before { display: none; }
-    html[data-focus="1"] #identityBox { display: none; }
-    html[data-focus="1"] #focusToggle { position: fixed; z-index: 61; }
-    @media (max-width: 820px), (max-height: 520px) and (pointer: coarse) {
-      html[data-focus="1"][data-focus] header { padding-top: 12px; }
-      html[data-focus="1"] #focusToggle { top: 6px; }
     }
 
     html[data-theme="light"] .race-bar-btn { background: var(--l-inset); border-color: var(--l-line2); color: var(--l-soft); }
@@ -2715,10 +2560,6 @@
       if (localStorage.getItem("typingRace.sidebarCollapsed") === "1" &&
           !window.matchMedia("(max-width: 820px), (max-height: 520px) and (pointer: coarse)").matches) {
         document.documentElement.setAttribute("data-sidebar", "collapsed");
-      }
-      // No-flash apply for the full-screen "focus" typing view (both layouts).
-      if (localStorage.getItem("typingRace.focusMode") === "1") {
-        document.documentElement.setAttribute("data-focus", "1");
       }
     } catch (e) { /* private mode / storage disabled: fall back to default */ }
   </script>
@@ -3058,17 +2899,6 @@
       <!-- Race clock: absolutely positioned to the arena's top-right corner,
            so it lives OUTSIDE .stage (which would re-anchor it to the panel). -->
       <div id="raceTimer"></div>
-      <!-- Maximize: toggles the full-screen "focus" typing view (hides the
-           header, and the sidebar on desktop). Pinned to the arena's top-right
-           corner; the icon swaps to a restore glyph while focused. -->
-      <button id="focusToggle" type="button" aria-label="Maximize the typing view" aria-pressed="false" title="Maximize the typing view">
-        <svg class="focus-enter" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4"/>
-        </svg>
-        <svg class="focus-exit" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M9 4v3a2 2 0 0 1-2 2H4M20 9h-3a2 2 0 0 1-2-2V4M4 15h3a2 2 0 0 1 2 2v3M15 20v-3a2 2 0 0 1 2-2h3"/>
-        </svg>
-      </button>
       <!-- The typing "stage": a distinct panel behind the test, set apart from
            the arena wall (see .stage / .arena in the stylesheet). Same on
            desktop and compact; --panel-alpha controls its see-through. -->
@@ -3084,7 +2914,7 @@
              #mobileBar (see placeJoinButton). The badge carries the race-queue
              position ("#2") when you're in line; it's absolutely positioned so
              the label stays optically centered, badge or no badge. -->
-        <button id="joinBtn" class="btn" disabled><span id="joinBtnLabel">Play!</span><span id="joinBtnBadge"></span></button>
+        <button id="joinBtn" class="btn" disabled><span id="joinBtnLabel">Play!</span></button>
       </div>
       <div id="leaderboard">
         <div id="sharedTrack">
@@ -3168,42 +2998,22 @@
     </section>
 
     <!-- Right: sidebar. On desktop it's one column, top-down:
-         Auto-continue, Switch Lobby, the roster (racers then spectators), and chat
+         Auto-continue, the roster (racers then spectators), and chat
          filling whatever height is left - both roster and chat always visible.
          The compact bottom sheet keeps that stacked shape while it has the
          height for it. Only when the sheet is genuinely SHORT (high browser
          zoom, or a landscape phone) does it split into two full-height views -
          chat, or the roster - toggled by #sheetViewToggle, tracked by
-         data-sheet-view. Switch Lobby stays pinned at the top in every case.
+         data-sheet-view. The top row stays in every case.
          Chat is the default view. -->
     <div class="sidebar" data-sheet-view="chat">
       <!-- The sidebar's whole contents, as one self-contained flex column
            (a permanent column on desktop, the bottom sheet on compact). -->
       <div class="sidebar-scroll">
-      <!-- Auto-continue: keep me in for back-to-back races instead of dropping
-           back to spectating when each one ends. A per-player preference
-           (localStorage, re-sent to the server on every join and toggle), OFF
-           by default so a casual racer is never swept into the next race
-           without opting back in. A
-           real switch (role=switch/aria-checked) so it reads as a toggle, not a
-           one-shot button. -->
-      <button id="autoContinueBtn" class="auto-continue" type="button" role="switch"
-              aria-checked="false" aria-label="Auto-continue racing" disabled
-              title="Automatically join the next race instead of dropping to spectating when a race ends">
-        <svg class="ac-icon" viewBox="0 0 24 24" width="15" height="15" fill="none"
-             stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polyline points="17 1 21 5 17 9"/>
-          <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
-          <polyline points="7 23 3 19 7 15"/>
-          <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
-        </svg>
-        <span class="ac-label">Auto-continue</span>
-        <span class="switch" aria-hidden="true"></span>
-      </button>
-      <div class="lobby-row">
+      <div class="sidebar-top">
         <!-- Tiny-sheet (full-screen overlay) only: closes the sheet. It's the
              sole dismiss control at that size, since the overlay covers both
-             the header and the bottom-bar toggle. Pinned opposite the view
+             the header and the bottom-bar toggle. Opposite the view
              toggle; hidden (display:none) at every other size, where the bottom
              bar and the scrim still handle dismissal. -->
         <button id="sheetClose" type="button" aria-label="Close">
@@ -3211,17 +3021,27 @@
             <path d="M18 6 6 18M6 6l12 12"/>
           </svg>
         </button>
-        <!-- aria-label keeps the accessible name "Switch Lobby" even at the
-             full-screen tier, where the text label is hidden and only the
-             swap icon shows (so the three top-row buttons fit a very narrow,
-             heavily-zoomed screen without overlapping). -->
-        <button id="switchLobbyBtn" class="switch-lobby-btn" type="button" aria-label="Switch Lobby">
-          <svg class="switch-lobby-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>
+        <!-- Auto-continue: keep me in for back-to-back races instead of dropping
+             back to spectating when each one ends. A per-player preference
+             (localStorage, re-sent to the server on every join and toggle), OFF
+             by default so a casual racer is never swept into the next race
+             without opting back in. A
+             real switch (role=switch/aria-checked) so it reads as a toggle, not a
+             one-shot button. -->
+        <button id="autoContinueBtn" class="auto-continue" type="button" role="switch"
+                aria-checked="false" aria-label="Auto-continue racing" disabled
+                title="Automatically join the next race instead of dropping to spectating when a race ends">
+          <svg class="ac-icon" viewBox="0 0 24 24" width="15" height="15" fill="none"
+               stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="17 1 21 5 17 9"/>
+            <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
+            <polyline points="7 23 3 19 7 15"/>
+            <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
           </svg>
-          <span class="switch-lobby-text">Switch Lobby</span>
+          <span class="ac-label">Auto-continue</span>
+          <span class="switch" aria-hidden="true"></span>
         </button>
-        <!-- Short-sheet only: an icon button pinned to the right of this
+        <!-- Short-sheet only: an icon button at the right of this
              always-visible top row that flips the sheet between its chat view
              and its players view. Icon shows the DESTINATION - a people icon
              while chat is up, a chat bubble while the roster is up. Hidden
@@ -3239,15 +3059,6 @@
           </svg>
           <span id="sheetViewUnread" hidden></span>
         </button>
-        <!-- Desktop only: collapse the whole sidebar for a full-width racing
-             view. Rides the right edge of the lobby row (hidden on compact,
-             which has its own bottom-sheet toggle). See applySidebarCollapsed. -->
-        <button id="sidebarCollapseBtn" type="button" aria-label="Hide the sidebar" aria-expanded="true"
-                title="Hide the sidebar for a full-width racing view">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="9 6 15 12 9 18"/>
-          </svg>
-        </button>
       </div>
 
       <div class="roster">
@@ -3256,21 +3067,6 @@
           <span id="racerCount" class="section-count"></span>
         </div>
         <ul id="racersList"></ul>
-
-        <!-- The race queue: people waiting for a slot to free up. Sits between
-             the racers and the spectators (its members left the Watching group
-             when they got in line), separated from the racers by its top rule -
-             the queue isn't part of the "x / 5" above it. Hidden entirely while
-             nobody is in line. Shows the first couple, then "+N more"; if I'm
-             further back than that, my own row is pinned below its own rule so
-             my position is always on screen. How many rows show (and whether
-             the whole block is dropped when the sidebar is short on height) is
-             adaptive - see syncSidebarDensity. -->
-        <div id="waitlistBlock" hidden>
-          <ul id="waitlistTop"></ul>
-          <div id="waitlistMore" hidden></div>
-          <ul id="waitlistSelf" hidden></ul>
-        </div>
 
         <div class="section-header">
           <h2>Watching <span id="spectatorCount" class="section-count"></span></h2>
@@ -3298,16 +3094,14 @@
       </div><!-- /.sidebar-scroll -->
     </div>
 
-    <!-- Desktop only: the pull-tab that brings the collapsed sidebar back.
-         Floats at the arena's right edge; shown only while the sidebar is
-         collapsed (html[data-sidebar="collapsed"]). Carries an unread-chat dot
-         so a message arriving behind the collapsed sidebar isn't missed. -->
-    <button id="sidebarReopen" type="button" aria-label="Show the sidebar"
-            title="Show the sidebar (players and chat)">
+    <!-- Desktop only: hides and shows the sidebar (see applySidebarCollapsed).
+         Carries an unread-chat dot so a message arriving while the sidebar is
+         hidden isn't missed. -->
+    <button id="sidebarTab" type="button" aria-label="Sidebar" aria-expanded="true">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <polyline points="15 6 9 12 15 18"/>
+        <polyline points="9 6 15 12 9 18"/>
       </svg>
-      <span id="sidebarReopenUnread" hidden aria-hidden="true"></span>
+      <span id="sidebarTabUnread" hidden aria-hidden="true"></span>
     </button>
 
     <!-- Compact layout only: dims the arena behind the sidebar sheet and
@@ -3338,17 +3132,10 @@
     // this file) and once deployed (one process, one URL, no CORS/mixed-content
     // setup needed). Colyseus upgrades http(s) origins to ws(s) automatically.
     const ENDPOINT = window.location.origin;
-    // Mirrors RaceRoom.ts's MAX_RACERS; used as the denominator of the
-    // sidebar's "Racers 3 / 5" count and to gray out the join button
-    // once every slot is taken. Not real enforcement - the server is what
-    // actually caps racer slots; this only keeps the UI from offering a click
-    // that would be silently ignored.
-    const MAX_RACERS = 5;
-    // Mirrors RaceRoom.ts's LOCK_AT_COUNTDOWN_SECONDS. Same deal: the server
-    // decides, this only lets the join button say up front which of the two
-    // things a click will do - put you in the race being counted down, or
-    // queue you for the one after it.
-    const LOCK_AT_COUNTDOWN_SECONDS = 3;
+    // Mirrors RaceRoom.ts's JOIN_CUTOFF_SECONDS. The server decides; this only
+    // lets the join button say up front which race a click gets you into - the
+    // one being counted down to, or the one after it.
+    const JOIN_CUTOFF_SECONDS = 3;
 
     // Username: persisted in localStorage so it survives reloads, editable
     // any time via the header. First visit gets a random two-word name (and
@@ -3432,15 +3219,10 @@
     const EMOJI_KEY = "typingRace.emoji";
     let myEmoji = localStorage.getItem(EMOJI_KEY) || null;
 
-    // A persistent identity for this browser tab, separate from Colyseus's
-    // own sessionId (which is different on every single join, including a
-    // merge/Switch Lobby redirect - useless for recognizing "this is the
-    // same player as before" across one). Sent as a join option (see
-    // RaceRoom.ts's Player.clientId) so the server can tag chat
-    // announcements with it; see `myKnownClientIds` below for what that's
-    // for. sessionStorage (not localStorage): matches the reconnection
-    // token's own per-tab scoping, survives a refresh (still the same
-    // ongoing visit) but a genuinely new tab gets its own fresh identity.
+    // A persistent identity for this browser tab, separate from Colyseus's own
+    // sessionId (which is different on every join). Sent as a join option (see
+    // RaceState.ts's Player.clientId). sessionStorage, not localStorage: it
+    // survives a refresh, but a genuinely new tab gets its own identity.
     // Caveat: a DUPLICATED tab copies sessionStorage, so it would inherit this
     // id; claimTabIdentity() (near connect() at the bottom) detects that via a
     // Web Lock and mints a fresh one, so duplicated tabs never collide here.
@@ -3473,7 +3255,7 @@
     // race returns you to spectating and you re-opt-in, so a casual player is
     // never swept into the next race without a fresh "yes". The preference
     // lives here (localStorage) and is the source of truth: it's sent to the
-    // server as a join option on every (re)connect/redirect AND live via the
+    // server as a join option on every (re)connect AND live via the
     // "setAutoRace" message whenever toggled. Declared up here so the join
     // paths below can read it; the toggle UI is wired further down.
     const AUTO_CONTINUE_KEY = "typingRace.autoContinue";
@@ -3714,7 +3496,7 @@
       // The log can drop our line without going through us: it's capped at
       // CHAT_HISTORY_LIMIT_CLIENT and trims from the FRONT (which is exactly
       // where this line sits after a normal page load, the log being empty when
-      // it was added), and a Switch Lobby resets myVisibleChat wholesale. Either
+      // it was added). That
       // leaves `soundStatusEntry` pointing at an object nobody can see, and
       // every check below would then think the line is still on screen and
       // never re-add it. So trust the log, not the pointer.
@@ -3885,47 +3667,19 @@
     function cueTick()    { if (!playSounds) return; withAudio(() => clack(0, 820, 45, 1.9)); }
     function cueGo()      { if (!playSounds) return; withAudio(() => clack(0, 1900, 55, 2.6)); }
 
-    // Chat rendering is deliberately NOT "redraw everything from
-    // room.state.chat" - a merge/Switch Lobby redirect attaches to a
-    // genuinely different room object with its own `state.chat` (own
-    // order, own composition), so re-deriving the visible log from
-    // whatever room happens to be attached right now would reorder/replace
-    // the whole thing on every redirect, and any of MY OWN earlier
-    // messages would stop matching the new room's sessionId and lose their
-    // "me" styling (both found via user feedback from live testing:
-    // switching/merging visibly reshuffled the log and un-highlighted the
-    // user's own prior messages). Instead, `myVisibleChat` is a persistent,
-    // append-only log for this tab: `renderChat()` only ever ADDS messages
-    // it hasn't incorporated yet, computing "is this me" once at the
-    // moment each message is first incorporated (using whichever room it
-    // actually came from) and baking that into the stored entry rather
-    // than recomputing it later against a possibly-different
-    // room.sessionId.
-    //
-    // "Already incorporated" is tracked by CONTENT (a composite key), not
-    // by a single sentAt cursor - a cursor doesn't work across a room
-    // switch, because timestamps from two independently-running rooms
-    // aren't comparable: the destination room's own genuinely-new-to-me
-    // history (e.g. its occupants' own earlier "joined the lobby") can
-    // easily have an OLDER sentAt than messages I'd already seen in the
-    // room I just left, and a cursor would wrongly hide it. A merge's
-    // `mergeChatFrom` (server-side) copies real messages into the target
-    // room with their original sessionId/sentAt/text unchanged, so
-    // anything this tab already incorporated (in a room it has since left)
-    // produces the exact same key and is correctly skipped when it
-    // reappears via the merge, instead of being re-added as if new.
-    // (Collision risk: two DIFFERENT messages sharing the same key would
-    // require the same sessionId, sentAt down to the millisecond, AND text
-    // - accepted as a rare, low-stakes edge case rather than adding a
-    // unique message id to the schema for it.)
+    // Chat is a persistent, append-only log for this tab rather than a redraw of
+    // room.state.chat: that history is capped, is replaced by an empty one if the
+    // server restarts, and would lose the "me" styling of messages I sent under an
+    // earlier sessionId (after a reconnect as a new session). So `renderChat()`
+    // only ever ADDS messages it hasn't incorporated yet, tracked by content key,
+    // and decides "is this me" once, when a message first arrives.
     //
     // `chatGenesisAt` (this tab's very first connection) is the one
     // exception still driven by time: anything already sitting in
     // state.chat from before this tab ever connected - even if it's
     // technically "not yet seen" by key - is pre-existing history a new
     // visitor shouldn't see (per earlier user feedback), so it gets marked
-    // seen (never shown again even if it later resurfaces via some future
-    // merge) without ever being displayed. Both persisted in
+    // seen without ever being displayed. Both persisted in
     // sessionStorage so they survive a refresh (reconnecting is still the
     // same ongoing visit) but start fresh for a genuinely new tab.
     const CHAT_GENESIS_KEY = "typingRace.chatGenesisAt";
@@ -3988,9 +3742,8 @@
       const status = CONNECTION_STATUS[kind];
       if (!status) return;
 
-      // The log is capped and trims from the FRONT, and a Switch Lobby resets
-      // it wholesale - either can drop our line without going through us,
-      // leaving a pointer to something nobody can see. Trust the log, not the
+      // The log is capped and trims from the FRONT, so it
+      // can drop our line without going through us, leaving a pointer to something nobody can see. Trust the log, not the
       // pointer, and re-append below if it's gone.
       if (connectionStatusEntry && myVisibleChat.indexOf(connectionStatusEntry) === -1) connectionStatusEntry = null;
       if (connectionStatusEntry && connectionStatusEntry.statusKind === kind) return; // already says this
@@ -4017,67 +3770,20 @@
       renderChatDom();
     }
 
-    // Who's "already in my lobby" right now, by clientId (see
-    // Player.clientId's doc comment) - used to decide whether a "joined"
-    // announcement is genuinely new or a re-announcement of someone I
-    // already knew. In-memory only (resets on refresh; the roster
-    // bootstrap below rebuilds a reasonable equivalent from whoever's
-    // still actually in the room). Deliberately means "who was in MY
-    // lobby right before this specific merge", not "everyone I've ever
-    // met" (per user request): it only ever grows via (a) the initial
-    // roster bootstrap and (b) actually-displayed "joined" announcements,
-    // and SHRINKS via "left" announcements - so someone who left and later
-    // reappears via a different merge is correctly treated as new again.
-    // On a MERGE redirect (whole room moves together) this is left
-    // untouched - my teammates come with me, so they stay known and aren't
-    // re-announced. On a solo SWITCH redirect it's reset to just myself:
-    // everyone I'm leaving behind is no longer in my lobby, so I forget them
-    // (else one of them merging in later would be wrongly suppressed). See
-    // the "redirect" handler's `payload.soloSwitch` branch, and
-    // rosterBootstrapped.
+    // Who's in the lobby as far as I know, by clientId. Seeded silently from the
+    // roster on first connect, then kept up by the "joined"/"left" announcements,
+    // and used to skip a "joined" about someone I already knew was here (someone
+    // whose connection dropped and came back as a new session, or me).
     const myKnownClientIds = new Set([myClientId]); // always know myself, so I never see my own join announced
-    // True once this tab's very first room has had its roster silently
-    // absorbed into myKnownClientIds. Only happens once, ever, for the
-    // first room only: a MERGE redirect must NOT re-run this (it would
-    // silently absorb the destination room's pre-existing occupants,
-    // hiding their genuinely-new-to-me "joined" announcements - the whole
-    // point of the merge illusion). A solo SWITCH redirect, by contrast,
-    // DELIBERATELY re-runs it (resets this to false) - see the "redirect"
-    // handler - because a switch should behave like a fresh connect, silently
-    // absorbing the new lobby with no announcements.
-    let rosterBootstrapped = false;
-    // Set true right before a MERGE redirect attaches to the destination
-    // room (NOT a solo Switch Lobby - that goes through the silent bootstrap
-    // instead), consumed on that room's first renderChat. It makes the Anchor
-    // Host illusion cut BOTH ways: the server already announces an arriving
-    // player to the people they merged in with, but the arriving player
-    // themselves would otherwise silently absorb the destination's existing
-    // occupants (they predate this arrival, so no "joined" message exists for
-    // them here) and see nobody at all. Instead we synthesize a "joined" line
-    // for each destination occupant I didn't already know, so the merged-in
-    // player also feels the others joined THEIR lobby rather than that they
-    // were teleported into a stranger's. Deliberately NOT set on a solo
-    // switch: the player chose to move and knows they're landing somewhere
-    // new, so there's no join illusion to maintain - announcing the
-    // destination's occupants there would read backwards ("X joined" when X
-    // was already there and I'm the one who arrived). Also not a
-    // fresh-connect/refresh concern: those go through the silent bootstrap
-    // above too, so a brand-new visitor doesn't get spammed with a "joined"
-    // line for everyone already sitting in the room.
-    let announceRosterOnArrival = false;
+    let rosterBootstrapped = false; // has the first-connect seeding happened?
 
     // --- Elements -------------------------------------------------------------
     const joinBtn    = document.getElementById("joinBtn");
     const joinBtnLabel = document.getElementById("joinBtnLabel");
-    const joinBtnBadge = document.getElementById("joinBtnBadge");
     const racersList = document.getElementById("racersList");
     const spectatorsList = document.getElementById("spectatorsList");
     const racerCountEl = document.getElementById("racerCount");
     const spectatorCountEl = document.getElementById("spectatorCount");
-    const waitlistBlock = document.getElementById("waitlistBlock");
-    const waitlistTop  = document.getElementById("waitlistTop");
-    const waitlistMore = document.getElementById("waitlistMore");
-    const waitlistSelf = document.getElementById("waitlistSelf");
     const phaseBanner = document.getElementById("phaseBanner");
     const bigReadout    = document.getElementById("bigReadout");
     const readoutNumber = bigReadout.querySelector(".readout-number");
@@ -4098,7 +3804,6 @@
     const sharedMarkerGroup = document.getElementById("sharedMarkerGroup");
     const sharedMarkerField = document.getElementById("sharedMarkerField");
     const themeGroup  = document.getElementById("themeGroup");
-    const focusToggle = document.getElementById("focusToggle");
     const quoteEl     = document.getElementById("quote");
     const quoteWrap   = document.getElementById("quoteWrap");    // the fixed window on compact layouts
     const quoteScroll = document.getElementById("quoteScroll");  // what slides inside it
@@ -4205,7 +3910,6 @@
     const nameCount      = document.getElementById("nameCount");
     const regenName      = document.getElementById("regenName");
     const usernameDisplay = document.getElementById("usernameDisplay");
-    const switchLobbyBtn = document.getElementById("switchLobbyBtn");
     const chatMessages = document.getElementById("chatMessages");        // scroll container
     const chatMessagesInner = document.getElementById("chatMessagesInner"); // the rows themselves
     const chatForm   = document.getElementById("chatForm");
@@ -4217,9 +3921,8 @@
     const sheetScrim = document.getElementById("sheetScrim");
     const sheetViewToggle = document.getElementById("sheetViewToggle");
     const sheetViewUnread = document.getElementById("sheetViewUnread");
-    const sidebarCollapseBtn = document.getElementById("sidebarCollapseBtn");
-    const sidebarReopen = document.getElementById("sidebarReopen");
-    const sidebarReopenUnread = document.getElementById("sidebarReopenUnread");
+    const sidebarTab = document.getElementById("sidebarTab");
+    const sidebarTabUnread = document.getElementById("sidebarTabUnread");
     const sheetClose = document.getElementById("sheetClose");
     const raceLeaveBtn = document.getElementById("raceLeaveBtn");
     const tapHintWrap = inputWrap; // #tapHint's visibility is driven off the wrapper
@@ -4490,8 +4193,8 @@
       }).observe(chatMessages);
     }
 
-    // "Composing" is chat-input focus, nothing more. It hides the roster and the
-    // Switch Lobby row (see the CSS) so the log gets that space back while an
+    // "Composing" is chat-input focus, nothing more. It hides the roster
+    // (see the CSS) so the log gets that space back while an
     // on-screen keyboard is covering the screen.
     //
     // Gated on TOUCH, not on the breakpoint: the point is reclaiming room from
@@ -4597,9 +4300,9 @@
     function noteChatUnread() {
       if (!compactLayout.matches) {
         // Desktop with the sidebar collapsed: chat is hidden off to the side,
-        // so dot the re-open tab instead (same "a dot, not a count" idea).
-        if (document.documentElement.dataset.sidebar === "collapsed" && sidebarReopenUnread) {
-          sidebarReopenUnread.hidden = false;
+        // so dot the sidebar tab instead (same "a dot, not a count" idea).
+        if (document.documentElement.dataset.sidebar === "collapsed" && sidebarTabUnread) {
+          sidebarTabUnread.hidden = false;
         }
         return;
       }
@@ -4617,7 +4320,7 @@
       chatUnread = false;
       lobbyUnread.hidden = true;
       clearSheetChatUnread();
-      if (sidebarReopenUnread) sidebarReopenUnread.hidden = true;
+      if (sidebarTabUnread) sidebarTabUnread.hidden = true;
     }
     function clearSheetChatUnread() {
       sheetViewUnread.hidden = true;
@@ -4643,8 +4346,7 @@
     const shortLayout = window.matchMedia("(max-height: 560px)");
     let raceInputShowing = false; // set by render(): is the racer's input box up?
     // set by render(): would tapping Join seat me in the race being set up RIGHT
-    // now (label "Join Race"), rather than reserve me the next one or a queue
-    // place? The click handler reads it to decide whether raising the keyboard in
+    // now (label "Join Race"), rather than put me in the next one? The click handler reads it to decide whether raising the keyboard in
     // the tap is worthwhile - see there.
     let joinSeatsNow = false;
     function placeInputBar() {
@@ -4677,13 +4379,13 @@
     raceLeaveBtn.onclick = () => { if (room) room.send("setStatus", { racing: false }); };
 
     // --- On-screen keyboard ----------------------------------------------------
-    // Composing (chat-input focus) hides the roster and the Switch Lobby row to
+    // Composing (chat-input focus) hides the roster to
     // give the log room while the keyboard covers the screen, and is meant to
     // end when the field blurs. But a phone keyboard can be dismissed WITHOUT
     // blurring the field it was raised for - Android's hide-keyboard gesture and
     // Back button both leave the caret in place - so the `blur` never fires,
-    // `data-composing` stays "1", and the roster + Switch Lobby row + view
-    // toggle stay hidden with the sheet stuck on the chat-only view even after
+    // `data-composing` stays "1", and the roster stays
+    // hidden with the sheet stuck on the chat-only view even after
     // the keyboard is gone.
     //
     // So we watch the keyboard's actual presence instead of trusting focus. The
@@ -5154,8 +4856,8 @@
 
     // Admin "Disable AFK kick" preference (see the setAfkKick server handler).
     // Remembered per browser like the other toggles, but the server flag is
-    // per-room and resets to "on" on every fresh room, so attachRoom re-applies
-    // this after any connect / Switch Lobby / merge (see reapplyAdminAfk).
+    // reset to "on" by a server restart (or once everyone has left), so attachRoom
+    // re-applies this after any connect (see reapplyAdminAfk).
     const ADMIN_AFK_KEY = "typingRace.disableAfkKick";
     let adminAfkDisabled = adminKey ? localStorage.getItem(ADMIN_AFK_KEY) === "1" : false;
 
@@ -5238,9 +4940,6 @@
     }
     // ---------------------------------------------------------------------
 
-    // True between clicking "Switch Lobby" and actually landing in the next
-    // room, to swallow rapid repeat clicks (see switchLobbyBtn.onclick).
-    let switching = false;
     // Used to detect "a new race just started" and clear the input. Keyed on
     // quoteId, not the quote text itself: the quote pool is small enough that
     // two consecutive races can land on the identical text, which would
@@ -5303,7 +5002,7 @@
     // connect is in flight. render() owns it from the first state change on.
     fillNames(racersList, [], "No racers yet");
     fillNames(spectatorsList, [], "No one watching");
-    racerCountEl.textContent = `0 / ${MAX_RACERS}`;
+    racerCountEl.textContent = "0";
     spectatorCountEl.textContent = "0";
 
     // See myVisibleChat/seenChatKeys/myKnownClientIds' declarations above:
@@ -5312,41 +5011,17 @@
     let chatRenderedOnce = false;
     function renderChat(state) {
       const toAdd = [];
-      // At most one cue per update, however many people arrived: a merge can
-      // land several in a single patch, and one click per person would just be
-      // noise. Set alongside the announcement itself so the cue inherits all of
+      // At most one cue per update, however many people arrived: one click
+      // per person would just be noise. Set alongside the announcement itself so the cue inherits all of
       // the suppression rules below for free (no sound for the silently-absorbed
       // roster, for pre-existing history, or for my own arrival). Departures
       // are announced in chat but deliberately make no sound - see cueJoined.
       let heardJoin = false;
 
-      // Silently absorb the roster with NO announcements. Runs for a brand-new
-      // visitor's very first room AND for a solo Switch Lobby arrival (which
-      // resets rosterBootstrapped=false to reuse exactly this path - see the
-      // "redirect" handler): pre-existing occupants I never saw a "joined"
-      // message for (it predates chatGenesisAt) are still treated as
-      // already-known, and a deliberate switcher doesn't get a backwards
-      // "X joined the lobby" for people who were already there.
+      // First connect: whoever's already here is known, with no announcement.
       if (!rosterBootstrapped) {
         state.players.forEach((p) => myKnownClientIds.add(p.clientId));
         rosterBootstrapped = true;
-      } else if (announceRosterOnArrival) {
-        // Just arrived here via a MERGE redirect (see
-        // announceRosterOnArrival's doc comment): the destination's
-        // existing occupants predate my arrival, so no "joined" message
-        // for them exists in this room's chat - synthesize one for each I
-        // didn't already know, so they read as having joined MY lobby.
-        // Runs BEFORE the state.chat loop below and adds them to
-        // myKnownClientIds, so the room's own (post-genesis) "joined"
-        // announcements about these same people are then correctly skipped
-        // there rather than double-posted.
-        announceRosterOnArrival = false;
-        state.players.forEach((p) => {
-          if (!p.clientId || myKnownClientIds.has(p.clientId)) return;
-          myKnownClientIds.add(p.clientId);
-          heardJoin = true;
-          toAdd.push({ system: true, name: p.name, text: `${p.name} joined the lobby.` });
-        });
       }
 
       let addedAnyKey = false;
@@ -5359,27 +5034,18 @@
 
         if (msg.system) {
           if (msg.left) {
-            // Always shown - a departure is relevant information regardless
-            // of prior familiarity - and forgets them, so a LATER reunion
-            // (a different merge, after they've been elsewhere) correctly
-            // reads as new again instead of staying silently suppressed.
+            // Forget them, so a later return is announced again.
             myKnownClientIds.delete(msg.aboutClientId);
             toAdd.push({ system: true, name: msg.name, text: msg.text });
           } else {
-            // A "joined" announcement: skip it if this player was already
-            // in my lobby (self included, per myKnownClientIds' initial
-            // value) - otherwise show it and remember them as known from
-            // here on, so a later re-merge with the same person (still
-            // known, never having left) doesn't re-announce them either.
+            // Skip anyone I already knew was here, me included.
             if (myKnownClientIds.has(msg.aboutClientId)) continue;
             myKnownClientIds.add(msg.aboutClientId);
             heardJoin = true;
             toAdd.push({ system: true, name: msg.name, text: msg.text });
           }
         } else {
-          // Real message: baked in once, right now, against whichever room
-          // this actually just arrived from, rather than recomputed later
-          // against a possibly-different room.sessionId after a redirect.
+          // "me" is decided once, now: my sessionId may change later (see above).
           // Emoji is baked in too, so the row keeps the sender's avatar/color
           // even after they change it or leave.
           toAdd.push({ system: false, name: msg.name, emoji: msg.emoji, text: msg.text, me: msg.sessionId === room.sessionId });
@@ -5438,11 +5104,7 @@
             row.className = "chat-msg chat-msg-status";
             row.textContent = msg.text;
           } else if (msg.system) {
-            // "X joined the lobby" / "X left the lobby" - a join is posted
-            // identically whether that's a brand new visitor or someone
-            // arriving via a merge/Switch Lobby redirect (see RaceRoom.ts's
-            // postSystemMessage), so there's nothing here that could give
-            // away a merge.
+            // "X joined the lobby" / "X left the lobby"
             row.className = "chat-msg chat-msg-system";
             row.textContent = msg.text;
           } else {
@@ -5502,163 +5164,39 @@
     // with the same name - each tab gets its own sessionStorage, so there's
     // no risk of two tabs fighting over one session/token.
     const RECONNECT_TOKEN_KEY = "typingRace.reconnectionToken";
-    // The id of the room we're currently in, persisted per-tab alongside the
-    // token. The token only resumes a session while the server still holds it
-    // (its short reconnection grace); once that's expired - e.g. the tab slept
-    // for minutes - the token is dead, but the ROOM itself may well still be
-    // running. This lets recovery rejoin THAT SAME room by id (as a fresh
-    // spectator) instead of letting matchmaking scatter us into a different
-    // lobby. Kept current by attachRoom, so after a Switch Lobby or a merge it
-    // points at wherever we actually are now, not where we started.
-    const ROOM_ID_KEY = "typingRace.roomId";
 
-    // Wires up a freshly-joined room object (initial connect, a reconnect,
-    // or a post-race merge redirect - see the "redirect" handling below) the
-    // same way every time: save its token, mark us connected, start
-    // rendering its state, and listen for it telling us to hop to another
-    // room. Reassigns the outer `room` variable, so everything else in this
-    // file (render(), sendProgress(), etc.) automatically starts referring
-    // to whichever room we're currently attached to.
+    // Wires up a freshly-joined room object (first connect or a reconnect): save
+    // its token, mark us connected, and start rendering its state. Reassigns the
+    // outer `room` variable, which the rest of this file reads.
     function attachRoom(newRoom) {
       room = newRoom;
       sessionStorage.setItem(RECONNECT_TOKEN_KEY, room.reconnectionToken);
-      sessionStorage.setItem(ROOM_ID_KEY, room.roomId);
       connected = true;
       joinBtn.disabled = false;
       autoContinueBtn.disabled = false;
-      switching = false; // we've landed in a room; allow Switch Lobby again
 
-      // A newly attached room runs its OWN independent quoteId sequence, not
-      // comparable to whatever room we just left. Clear the typing state so a
-      // merge / Switch Lobby redirect can't carry stale text across: if the
-      // new room's quoteId happened to equal the lastQuoteId left over from the
-      // old room, render()'s "did a new race start?" reset would be skipped and
-      // the previous race's committed text would survive and get matched
-      // against the new quote (reported by a user: merged players saw the prior
-      // quote pretyped, exactly quote-length characters colored). Forcing
-      // lastQuoteId back to null makes that reset run on this room's first
-      // render, which then re-derives committed from the server's own progress
-      // (so a genuine reconnect still resumes correctly - it goes through here
-      // too, and on a fresh first connect these are already at these values, so
-      // this is a harmless no-op).
+      // A restarted server counts quoteIds from the start again, so the new
+      // room's could match the old one's and skip render()'s "new race" reset,
+      // leaving old text typed in. Clearing these makes that reset run on the
+      // first render, which re-derives `committed` from the server's progress (so
+      // a reconnect mid-race still resumes correctly).
       lastQuoteId = null;
       committed = "";
       typeInput.value = "";
 
-      // A fresh room starts with AFK kick enabled (the server default is per
-      // room), so re-push the admin's "Disable AFK kick" preference onto it. A
-      // no-op for everyone who isn't an admin with that preference set.
+      // Re-push the admin's "Disable AFK kick" preference (see adminAfkDisabled).
+      // A no-op for everyone who isn't an admin.
       reapplyAdminAfk();
 
       // Re-render the whole player list on every state change. Simple and
       // fine for small state; we can optimize to fine-grained callbacks later.
       room.onStateChange((state) => render(state));
 
-      // Sent for two reasons: post-race merging (see match-making.md's
-      // "Anchor Host" illusion) folds this room's whole roster into another
-      // live room between races, or the player clicked "Switch Lobby"
-      // themselves. Either way the server disconnects us here right after,
-      // so rather than showing that as "Disconnected", jump straight to the
-      // target room ourselves so it reads as a normal continuation, not a
-      // drop. `roomId` is null when the server couldn't find any existing
-      // room with a free racer slot (switchLobby's case only - a merge
-      // target is always found before a merge is even attempted); create a
-      // fresh one instead of giving up.
       // Admin bot tool acks (see the "spawnBots"/"clearBots" handlers). Only
       // ever sent to the admin's own client; harmless to always listen. Update
       // the panel's result line whether or not the panel is unlocked.
       room.onMessage("botResult", (payload) => {
         setAdminResult(payload && payload.message ? payload.message : "", payload && payload.ok ? "ok" : "err");
-      });
-
-      let redirecting = false;
-      room.onMessage("redirect", async (payload) => {
-        // Ignore duplicate redirects for this room. Clicking "Switch Lobby" in
-        // quick succession fires several `switchLobby` sends before `room` is
-        // reassigned, so the server can reply with several "redirect" messages;
-        // without this guard each one ran its own joinById(), spawning the
-        // player 2-3 times in the target lobby (reported bug). Only the first
-        // redirect is honored; the rest are no-ops (this room is being torn
-        // down anyway). A genuine later redirect happens on the NEW room, whose
-        // handler has its own fresh `redirecting`.
-        if (redirecting) return;
-        redirecting = true;
-        try {
-          const options = { name: myName, resumeRacing: !!payload.resumeRacing, clientId: myClientId, emoji: myEmoji || undefined, autoRace: autoContinue };
-          const nextRoom = payload.roomId
-            ? await client.joinById(payload.roomId, options)
-            : await client.create("race_room", options);
-          // The two redirect kinds are handled oppositely (server tags a solo
-          // Switch Lobby with `soloSwitch`; a whole-room merge does not):
-          if (payload.soloSwitch) {
-            // Deliberate move to a NEW lobby. Treat arrival exactly like a
-            // fresh first connection: there's no "people are joining your
-            // lobby" illusion to maintain - the player chose to leave and
-            // knows they're landing somewhere new, so the destination's
-            // existing occupants must NOT be announced as "X joined the
-            // lobby" (that reads backwards; X was already there, I'm the one
-            // who arrived). Concretely:
-            //  - Forget the room I left (clear the known set to just me) - its
-            //    occupants stayed behind and are no longer in my lobby. This
-            //    also means someone I knew there who LATER merges into this
-            //    destination is correctly seen as newly joining (the X/Y/Z
-            //    bug), since they're no longer "already known".
-            //  - Re-run the SILENT roster bootstrap (rosterBootstrapped=false,
-            //    and explicitly NOT announceRosterOnArrival) so the
-            //    destination's current occupants are absorbed as "already
-            //    here" with no announcement - identical to how a brand-new
-            //    visitor silently absorbs whoever's already in the room.
-            //  - Wipe the chat and reset the "don't show pre-existing history"
-            //    genesis to now, so the old lobby's messages are gone and the
-            //    destination's own backlog (sent before I arrived) is skipped
-            //    too - a genuinely fresh chat, same as a first connect.
-            myKnownClientIds.clear();
-            myKnownClientIds.add(myClientId); // always still know myself
-            rosterBootstrapped = false;       // silent absorb, not announce
-            announceRosterOnArrival = false;  // defensive: never announce on a solo switch
-            myVisibleChat = [];
-            seenChatKeys = new Set();
-            chatGenesisAt = Date.now();
-            sessionStorage.setItem(CHAT_GENESIS_KEY, String(chatGenesisAt));
-            persistSeenChatKeys();
-            chatRenderedOnce = false; // force a repaint even if the new log starts empty
-            // The wipe above took the sound-status line with it. If cues are
-            // still blocked, the fresh log has to say so again - otherwise
-            // switching lobbies silently loses the only indication that sound
-            // isn't working.
-            refreshSoundStatusMessage();
-          } else {
-            // Merge: the server folded my whole room into another one between
-            // races, unprompted. Keep my known set + chat (my group moved
-            // WITH me), and announce the destination's existing occupants as
-            // "X joined the lobby" so it reads as them joining MY lobby - the
-            // Anchor Host illusion (see announceRosterOnArrival). A brand-new
-            // room (roomId null) never happens for a merge, but if it did the
-            // roster would just be me, so this is harmless there regardless.
-            announceRosterOnArrival = true;
-          }
-          attachRoom(nextRoom);
-          // Belt and suspenders: once we're safely attached to the new
-          // room, stop this (now-abandoned) one from firing anything else
-          // (onStateChange in particular - it kept broadcasting this room's
-          // own state to us, and since it's a separate room object from the
-          // new one, its callbacks would otherwise render alongside/against
-          // the new room's, causing a status flicker). `newRoom` here is
-          // this exact room instance (captured at the top of this
-          // attachRoom call), not the outer `room` variable, which
-          // attachRoom(nextRoom) just reassigned.
-          newRoom.removeAllListeners();
-        } catch (e) {
-          console.error("Redirect failed, falling back to a fresh join", e);
-          redirecting = false;
-          connected = false;
-          try {
-            attachRoom(await client.joinOrCreate("race_room", { name: myName, clientId: myClientId, emoji: myEmoji || undefined, autoRace: autoContinue }));
-          } catch (e2) {
-            setConnectionStatus("failed");
-            console.error(e2);
-          }
-        }
       });
 
       // The SDK runs its OWN automatic reconnection (@colyseus/sdk's
@@ -5667,13 +5205,7 @@
       // claiming "Connected" for up to ~55s after the socket had actually died.
       // These two signals are that window's start and end, so the log can say
       // what's really happening while it runs.
-      //
-      // Only genuine drops reach here: a Switch Lobby / merge closes with
-      // CloseCode.CONSENTED (4000), which the SDK routes to onLeave instead, and
-      // the `redirecting` guard covers it there. The extra check below is
-      // belt-and-braces for the same reason onLeave has one.
       room.onDrop(() => {
-        if (redirecting) return;
         connected = false;
         joinBtn.disabled = true;
         autoContinueBtn.disabled = true;
@@ -5688,7 +5220,6 @@
       });
 
       room.onLeave(() => {
-        if (redirecting) return; // handled by the "redirect" listener above
         connected = false;
         joinBtn.disabled = true;
         autoContinueBtn.disabled = true;
@@ -5709,11 +5240,10 @@
       const opts = { name: myName, clientId: myClientId, emoji: myEmoji || undefined, autoRace: autoContinue };
       try {
         const savedToken = sessionStorage.getItem(RECONNECT_TOKEN_KEY);
-        const savedRoomId = sessionStorage.getItem(ROOM_ID_KEY);
         let initialRoom = null;
 
-        // Tier 1: resume the EXACT same session - same sessionId, same room,
-        // seat/progress/racing-status all intact. Only possible while the
+        // First try to resume the EXACT same session - same sessionId,
+        // status/progress/racing-status all intact. Only possible while the
         // server still holds our session, i.e. within its reconnection grace
         // window (see RECONNECTION_GRACE_SECONDS in RaceRoom.ts): a brief blip
         // or a quick refresh. This is the ideal path when it's available.
@@ -5725,25 +5255,8 @@
           }
         }
 
-        // Tier 2: the session is gone (e.g. the tab slept past the grace
-        // window) but the ROOM may still be alive. Rejoin THAT SAME room by id,
-        // as a fresh spectator session, so we land back in the lobby we were
-        // actually in rather than being scattered into a different one by
-        // matchmaking. This is what keeps "come back to a slept tab" from
-        // silently moving you elsewhere. Only falls through if the room is
-        // genuinely gone (disposed once empty, or merged away while we were
-        // out) or momentarily won't take us (locked mid-countdown / full).
-        if (!initialRoom && savedRoomId) {
-          try {
-            initialRoom = await client.joinById(savedRoomId, opts);
-          } catch (e) {
-            initialRoom = null;
-          }
-        }
-
-        // Tier 3: last resort - no resumable session and no reachable prior
-        // room (a genuine first visit, or the old room really is gone), so let
-        // matchmaking place us.
+        // Otherwise join as a fresh session. There's only one lobby (see
+        // RaceRoom.ts), so this always lands back in the same place.
         if (!initialRoom) {
           initialRoom = await client.joinOrCreate("race_room", opts);
         }
@@ -5775,12 +5288,11 @@
     // your identity where possible.
     let recovering = false;
     async function recoverConnection() {
-      if (connected || recovering || switching) return;
+      if (connected || recovering) return;
       recovering = true;
       // Tear down the dead room first: its own SDK auto-reconnect and state
       // listeners could otherwise resurrect alongside the new connection and
-      // render against it (the same double-room flicker the redirect path
-      // guards against). The socket's already gone, so this is just cleanup.
+      // render against it. The socket's already gone, so this is just cleanup.
       if (room) {
         try { room.removeAllListeners(); room.leave(false); } catch (e) {}
         room = null;
@@ -5826,7 +5338,7 @@
     // sits on "reconnecting" forever with dead buttons until you reload. When
     // the tab becomes visible again, if we're not connected, actively re-join
     // instead of waiting on those doomed retries. `recoverConnection` no-ops if
-    // we're already connected (a brief hide that never dropped) or mid-switch.
+    // we're already connected (a brief hide that never dropped).
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible" && !connected) recoverConnection();
     });
@@ -5851,33 +5363,26 @@
     function render(state) {
       renderChat(state);
 
-      const racing = [], rosterRacers = [], waitlist = [], spectators = [], leaderboardEntries = [];
+      const racing = [], rosterRacers = [], spectators = [], leaderboardEntries = [];
       state.players.forEach((p, sessionId) => {
         const entry = {
           sessionId, name: p.name, me: sessionId === room.sessionId,
           progress: p.progress, wpm: p.wpm, finished: p.finished, place: p.place, afk: p.afk,
-          emoji: p.emoji, slotOrder: p.slotOrder, waitlistOrder: p.waitlistOrder,
+          emoji: p.emoji, slotOrder: p.slotOrder,
         };
-        // The sidebar splits the room three ways: whoever holds a racer slot
-        // (racing OR queued - both count toward state.racerCount, so both have
-        // to be in the list the "3 / 5" sits above), whoever's in line for a
-        // slot, and everyone else. A waitlisted player is deliberately NOT a
-        // spectator here even though they hold no slot: they've opted in, and
-        // showing them under "Watching" would read as the opposite.
+        // The sidebar's "Racers" is everyone who has opted in, including those
+        // in the NEXT race (tagged as such); "Watching" is everyone else.
         if (p.status === "racing" || p.status === "queued") {
           entry.tag = p.status === "queued" ? "next race" : null;
           rosterRacers.push(entry);
-        } else if (p.status === "waitlist") {
-          waitlist.push(entry);
         } else {
           spectators.push(entry);
         }
         // The leaderboard is strictly the CURRENT race's field. "queued"
-        // players are in the NEXT one, so they never appear here no matter how
-        // long they've held their slot - they have no progress or wpm in this
+        // players are in the NEXT one, so they never appear here - they have no progress or wpm in this
         // race to show, and listing them at 0% would read as a racer who
         // hasn't started. (They're still in the sidebar's racer list, tagged
-        // "next race" - they do hold a slot.)
+        // "next race".)
         if (p.status === "racing") {
           racing.push(entry);
           leaderboardEntries.push(entry);
@@ -5900,17 +5405,6 @@
       const byJoinOrder = (a, b) => a.slotOrder - b.slotOrder;
       rosterRacers.sort(byJoinOrder);
       leaderboardEntries.sort(byJoinOrder);
-
-      // The race queue, in the order people got in line (server-stamped
-      // waitlistOrder). Positions are just this order's indices, so someone
-      // leaving the queue renumbers everyone behind them with no renumbering
-      // to actually do - here or on the server.
-      waitlist.sort((a, b) => a.waitlistOrder - b.waitlistOrder);
-      waitlist.forEach((entry, i) => {
-        entry.queuePos = i + 1;
-        entry.tag = `queue #${entry.queuePos}`;
-      });
-      const myQueueEntry = waitlist.find((entry) => entry.me);
 
       // Once results are in, show final standings (by place) instead of the
       // join order. Results only ever include true finishers/DNFs that
@@ -5947,9 +5441,8 @@
       // it's never shown twice. The space override counts: when it demotes the
       // arena to the shared track, the stats belong in the sidebar again.
       if (em !== "default") augmentRacerRowsWithStats(racersList, rosterRacers, resultsMode);
-      fillWaitlist(waitlist);
       fillNames(spectatorsList, spectators, "No one watching", peopleSignature(spectators));
-      racerCountEl.textContent = `${state.racerCount} / ${MAX_RACERS}`;
+      racerCountEl.textContent = rosterRacers.length;
       spectatorCountEl.textContent = spectators.length;
       if (em === "shared") {
         // Empty roster -> no track at all, so it matches "All tracks" (which
@@ -5966,8 +5459,8 @@
         leaderboard.dataset.order = orderMode;
         const ranked = orderMode === "static"
           ? trackEntries
-          // Keyed by room as well as quote: a room switch starts a fresh
-          // quoteId sequence that could coincidentally match the last one.
+          // Keyed by room as well as quote: a restarted server starts a
+          // fresh quoteId sequence that could coincidentally match the last one.
           : orderByLivePosition(trackEntries, state.quote.length, `${room.roomId}:${state.quoteId}`);
         fillLeaderboard(leaderboard, ranked, resultsMode, orderMode, trackEntries);
         // Learn the real per-track row height (rows + gaps; the shared track is
@@ -6001,25 +5494,15 @@
       const me = state.players.get(room.sessionId);
       const iAmRacing = !!me && me.status === "racing";
       const iAmQueued = !!me && me.status === "queued";
-      const iAmWaitlisted = !!me && me.status === "waitlist";
-      // Racing and queued both mean "I hold one of the MAX_RACERS slots", which
-      // is what the button toggles and what the full check must exempt me from.
-      // Being in line is NOT holding a slot - that's the whole distinction -
-      // so it's tracked separately.
-      const iHoldSlot = iAmRacing || iAmQueued;
+      const iAmIn = iAmRacing || iAmQueued; // this race or the next
       // Mirrors RaceRoom's acceptsNewRacers(): would opting in right now put me
-      // in the race being set up, or only reserve me a slot in the next one?
+      // in the race being set up, or in the one after it?
       const canJoinNow =
         state.phase === "waiting" ||
-        (state.phase === "countdown" && state.countdown > LOCK_AT_COUNTDOWN_SECONDS);
-      // Every slot spoken for, so opting in would put me in line rather than
-      // in the race (mirrors RaceRoom's setStatus). Exempts me when I already
-      // hold a slot - a full room isn't "full" from the inside.
-      const slotsFull = !iHoldSlot && state.racerCount >= MAX_RACERS;
-      // "Join Race" (seated immediately) vs "Join Next Race"/"Join Race Queue"
-      // (a wait first). Only the immediate case is worth raising the keyboard for
-      // in the click handler - see joinBtn.onclick.
-      joinSeatsNow = canJoinNow && !slotsFull;
+        (state.phase === "countdown" && state.countdown > JOIN_CUTOFF_SECONDS);
+      // Only an immediate join is worth raising the keyboard for in the click
+      // handler - see joinBtn.onclick.
+      joinSeatsNow = canJoinNow;
 
       // Capture/refresh my avatar from synced state: this is how a first-visit
       // player learns the random emoji the server assigned them, and how the
@@ -6033,36 +5516,21 @@
         updateGridSelection();
       }
 
-      // Five states, in priority order: give up the slot I'm racing on, give
-      // up the slot I'm holding for the next race, give up my place in line,
-      // get in line because every slot is taken, or take a free one - as
-      // either an immediate join or a slot in the next race, whichever this
-      // moment in the race cycle allows.
-      //
-      // "Queue" here always means the race QUEUE (the waitlist). The
-      // slot-holding states deliberately say "next race" instead, since
-      // calling both of them a queue is what made the old "Leave Queue"
-      // ambiguous once a second kind of waiting existed.
       joinBtnLabel.textContent =
         iAmRacing ? "Spectate" :
         iAmQueued ? "Leave Next Race" :
-        iAmWaitlisted ? "Leave Race Queue" :
-        slotsFull ? "Join Race Queue" :
         canJoinNow ? "Play!" : "Join Next Race";
-      // My position in line, on the button itself, so it's readable without
-      // looking down at the roster. Blank in every other state.
-      joinBtnBadge.textContent = myQueueEntry ? `#${myQueueEntry.queuePos}` : "";
       // Drives both the "leaving" button styling and the click handler's
-      // direction: any of the three opted-in states means the click backs out.
-      joinBtn.dataset.racing = (iHoldSlot || iAmWaitlisted) ? "1" : "0";
+      // direction: either opted-in state means the click backs out.
+      joinBtn.dataset.racing = iAmIn ? "1" : "0";
       // Placement within the typing panel (desktop only - see the #statusSlot
       // .btn CSS): racing tucks it into the corner; watching a countdown puts
       // it beside the number.
       joinBtn.dataset.state = iAmRacing ? "racing" : "idle";
       statusSlot.dataset.cta = (state.phase === "countdown" && !iAmRacing) ? "row" : "";
       // Nothing about my status goes in the header: the button above says it
-      // (Spectate / Leave Queue / Join Race), my name is in the identity box,
-      // the slot count is the sidebar's "Racers 3 / 5" row, and connection
+      // (Play! / Spectate / ...), my name is in the identity box,
+      // the racer count is in the sidebar, and connection
       // status lives in the chat log (see setConnectionStatus).
 
       // Large WPM readout: your own live speed while racing AND your final
@@ -6137,7 +5605,7 @@
         // Until you've joined, though, "waiting" is the wrong message: nobody
         // else is needed, joining is what starts the race. Only ever seen on
         // compact layouts - on desktop the Join button stands here instead.
-        if (!iHoldSlot && !iAmWaitlisted) {
+        if (!iAmIn) {
           phaseBanner.textContent = "Press Play to start a race";
         } else if (!phaseBanner.querySelector(".dots")) {
           phaseBanner.innerHTML =
@@ -6366,21 +5834,17 @@
       refreshTapHint();
       refreshStartHint(); // after refreshTapHint: it reads the tap hint's state
 
-      // Nothing about the room's state disables this any more: if the race
-      // being set up can't take you, the next one can, and if every slot is
-      // taken the race queue can (see the label above). A full room used to
-      // disable it as "Race Full", which left the player staring at a dead
-      // control with nothing to do about it. Only an actual disconnect
-      // disables it now - a state patch arriving around one mustn't re-enable
-      // a button that leads nowhere (room.onLeave disables it).
+      // Only a disconnect disables this: if the race being set up can't take you,
+      // the next one can. (room.onLeave disables it too; a state patch arriving
+      // around one mustn't re-enable a button that leads nowhere.)
       joinBtn.disabled = !connected;
       autoContinueBtn.disabled = !connected;
 
       // Re-fit the roster's density (see syncSidebarDensity) so the chat keeps
       // its floor when the sidebar is crowded. Guarded on the headcounts that
       // actually drive it, so the several-per-second race patches - which don't
-      // change who's racing/queued/watching - don't trigger its measure/reflow.
-      const densitySig = `${rosterRacers.length}|${waitlist.length}|${spectators.length}`;
+      // change who's racing/watching - don't trigger its measure/reflow.
+      const densitySig = `${rosterRacers.length}|${spectators.length}`;
       if (densitySig !== lastDensitySig) {
         lastDensitySig = densitySig;
         syncSidebarDensity();
@@ -6672,8 +6136,7 @@
         const nameColor = getEmojiColor(person.emoji);
         if (nameColor) nameSpan.style.color = nameColor;
         li.appendChild(nameSpan);
-        // "next race" (holding a slot for the one after this) or "queue #2" (a
-        // place in line) - see .roster-tag. Mine is tinted like the rest of my
+        // "next race" - see .roster-tag. Mine is tinted like the rest of my
         // own identity in the UI.
         if (person.tag) {
           const tag = document.createElement("span");
@@ -6691,11 +6154,11 @@
     // and only place it's shown. Runs as a second pass over the `<li>`s
     // fillNames(racersList, ...) just built, in the same order as `people`,
     // rather than folding into fillNames itself - the rest of the roster
-    // (queue, spectators) reuses that function as-is and must stay untouched.
+    // (spectators) reuses that function as-is and must stay untouched.
     function augmentRacerRowsWithStats(ul, people, resultsMode) {
       const lis = ul.children;
       people.forEach((person, i) => {
-        // Queued (holding a slot for the NEXT race) already has its "next
+        // Queued (in the NEXT race) already has its "next
         // race" tag from fillNames - no live stats to show alongside it.
         if (person.tag) return;
         const li = lis[i];
@@ -6728,54 +6191,13 @@
       });
     }
 
-    // How many of the race queue are listed before it collapses to "+N more".
-    // The MAX is the roomy default; syncSidebarDensity() lowers waitlistVisible
-    // (and can drop the queue entirely via waitlistCollapsed) when the sidebar
-    // is short on height - the queue's state still reads off the join button,
-    // which carries both "Leave Race Queue" and my own "#N" position badge.
-    const WAITLIST_VISIBLE_MAX = 2;
-    let waitlistVisible = WAITLIST_VISIBLE_MAX;
-    let waitlistCollapsed = false;
-    // Last render's queue, kept so syncSidebarDensity() can re-fit the queue
-    // (a resize with no new state has no `people` of its own to work from).
-    let lastWaitlist = [];
-
-    // The race queue block between the racers and the spectators. Shows the
-    // front of the line and hides the tail behind a count - a queue of 20 is
-    // 20 rows of information nobody needs, and the only row past the front
-    // that matters to YOU is your own, which is why it gets pinned below
-    // rather than left somewhere off in the collapsed tail.
-    function fillWaitlist(people) {
-      lastWaitlist = people;
-      // waitlistCollapsed is the tightest density tier dropping the queue
-      // outright; an empty queue hides the block for the ordinary reason.
-      waitlistBlock.hidden = waitlistCollapsed || people.length === 0;
-      if (waitlistBlock.hidden) return;
-
-      const shown = people.slice(0, waitlistVisible);
-      const hidden = people.length - shown.length;
-      fillNames(waitlistTop, shown, "");
-
-      waitlistMore.hidden = hidden === 0;
-      waitlistMore.textContent = `+${hidden} more`;
-
-      // Only when I'm actually in the collapsed tail: in the visible front of
-      // the line my row is already on screen, so pinning it again would just
-      // list me twice.
-      const mine = people.find((p) => p.me);
-      const pinMine = !!mine && mine.queuePos > waitlistVisible;
-      waitlistSelf.hidden = !pinMine;
-      if (pinMine) fillNames(waitlistSelf, [mine], "");
-    }
-
-    // Adaptive sidebar density. The roster (racers, queue, spectators) is
+    // Adaptive sidebar density. The roster (racers, spectators) is
     // fixed-size in the flex column and the chat below takes whatever height is
     // left, so a crowded lobby - or the user zooming the page in, which shrinks
     // the viewport in CSS pixels - can push the chat off the bottom entirely.
     // Rather than fixed caps, the roster stands down in ordered stages until
     // the chat clears CHAT_MIN_HEIGHT: the Watching list shrinks, then
-    // collapses to just its "Watching N" header count, then the queue trims to
-    // one row and finally drops out. We pick the ROOMIEST tier the chat can
+    // collapses to just its "Watching N" header count. We pick the ROOMIEST tier the chat can
     // afford, so nothing is hidden until it has to be, and re-fit on every
     // resize and whenever the roster's headcounts change. Desktop column only;
     // the compact sheet has its own scrolling roster and stays at tier 0.
@@ -6784,22 +6206,12 @@
     const CHAT_MIN_HEIGHT = 160;
     let lastDensitySig = "";
 
-    // Roomiest (0) to tightest (4). Each sets the queue controls; the spectator
-    // list is capped by data-density in CSS (3 rows / 2 rows / hidden).
-    const DENSITY_TIERS = [
-      { queueVisible: 2, queueCollapsed: false }, // spectators: 3 rows
-      { queueVisible: 2, queueCollapsed: false }, // spectators: 2 rows
-      { queueVisible: 2, queueCollapsed: false }, // spectators: count only
-      { queueVisible: 1, queueCollapsed: false }, // + queue trimmed to 1
-      { queueVisible: 1, queueCollapsed: true  }, // + queue dropped entirely
-    ];
+    // data-density, roomiest to tightest: 3 spectator rows / 2 rows / count only
+    // (see the CSS).
+    const DENSITY_TIERS = 3;
 
     function applyDensityTier(i) {
-      const tier = DENSITY_TIERS[i];
       rosterEl.dataset.density = String(i);
-      waitlistVisible = tier.queueVisible;
-      waitlistCollapsed = tier.queueCollapsed;
-      fillWaitlist(lastWaitlist);
     }
 
     // "Does the roster have room at the current tier?" - the stop condition for
@@ -6809,8 +6221,8 @@
     //    leftover, so room means the chat panel itself clears CHAT_MIN_HEIGHT.
     //  - Compact sheet: the roster is a capped scroller (max-height) and the
     //    chat below it is safe by construction, so room instead means the
-    //    roster fits its cap WITHOUT scrolling. Collapsing the Watching list /
-    //    trimming the queue until it does both de-clutters the roster (no more
+    //    roster fits its cap WITHOUT scrolling. Collapsing the Watching list
+    //    until it does both de-clutters the roster (no more
     //    nested scroll) and hands the space it stops using back to the chat -
     //    the cap is a max, not a fixed height, so a shorter roster grows chat.
     function densityFits() {
@@ -6825,12 +6237,11 @@
       // Short-sheet two-view: the roster owns its whole view and scrolls as one
       // list (the Watching list is collapsed to a count by the players-view
       // CSS regardless), so there's nothing to trade for chat height and no
-      // reason to tighten - always the roomiest tier, showing the full queue
-      // front. The tier search still earns its keep everywhere else: the
+      // reason to tighten - always the roomiest tier. The tier search still earns its keep everywhere else: the
       // desktop column AND the stacked compact sheet, where a fixed roster and
       // the chat below it really do share height (densityFits branches on which).
       if (twoViewSheet.matches) { applyDensityTier(0); return; }
-      for (let i = 0; i < DENSITY_TIERS.length; i++) {
+      for (let i = 0; i < DENSITY_TIERS; i++) {
         applyDensityTier(i);
         // Reading a layout metric forces the reflow this tier just caused, so
         // each step is measured against its real effect. Stop at the first
@@ -7320,10 +6731,9 @@
     joinBtn.onclick = () => {
       if (!room) return;
       // One message either way: back out, or ask to be in. The server decides
-      // what asking gets me - the race being set up, a slot in the next one,
-      // or a place in the race queue if every slot is taken (see RaceRoom's
+      // what asking gets me - the race being set up or the next one (see RaceRoom's
       // setStatus/acceptsNewRacers) - and render() reflects whichever came
-      // back. Nothing is assumed here. `data-racing` covers all three
+      // back. Nothing is assumed here. `data-racing` covers both
       // opted-in states, so backing out is one message regardless of which.
       const iAmIn = joinBtn.dataset.racing === "1";
       room.send("setStatus", { racing: !iAmIn });
@@ -7336,8 +6746,8 @@
       // race then begins on a server event that carries no user gesture, and a
       // phone won't open its keyboard without one - so for an imminent race this
       // tap is the only moment it can be raised, and keyboardParked keeps it up
-      // from here through the countdown. But when the join only RESERVES us a
-      // later race ("Join Next Race") or a queue place ("Join Race Queue"), the
+      // from here through the countdown. But when the join is for a
+      // later race ("Join Next Race"), the
       // wait is long and spent watching the current race - a keyboard raised now
       // just covers that race until the racer dismisses it, then can't return
       // without a gesture. So we skip it and let "Tap anywhere to type" pick up
@@ -7358,10 +6768,9 @@
 
     // Escape backs you out of the race - the keyboard counterpart to the Join
     // button's "Spectate"/"Leave" state and the in-input Leave control. Works
-    // from any opted-in state (a live race, a reserved next-race slot, or the
-    // race queue); the server allows backing out of all three, mid-race
+    // from any opted-in state (a live race or the next one); the server allows backing out of both, mid-race
     // included (see RaceRoom's setStatus). `joinBtn.dataset.racing` already
-    // tracks exactly those three states, so we read it rather than recompute.
+    // tracks exactly those states, so we read it rather than recompute.
     //
     // Capture phase, so this runs BEFORE the bubble-phase Escape closers below
     // (emoji picker / settings / compact sheet). When one of those is open,
@@ -7374,28 +6783,6 @@
       e.preventDefault();
       room.send("setStatus", { racing: false });
     }, true);
-
-    // Always available, regardless of phase or whether we're racing or
-    // spectating (see RaceRoom.ts's "switchLobby" handler) - the server
-    // replies with a "redirect" (handled in attachRoom above), which is what
-    // actually moves us; this just sends the request.
-    //
-    // `switching` guards against rapid clicks: without it, several
-    // `switchLobby` sends go out before `room` is reassigned, the server
-    // replies with several "redirect"s, and the player gets spawned 2-3 times
-    // in the target lobby (reported bug). We ignore further clicks until the
-    // switch actually lands (attachRoom clears it) - stopping the duplicate
-    // sends at the source. The redirect handler's own `redirecting` guard is
-    // the backup that catches any duplicate redirects that still slip through.
-    switchLobbyBtn.onclick = () => {
-      if (!room || switching) return;
-      switching = true;
-      room.send("switchLobby");
-      // Safety net: switchLobby always replies with a redirect (so attachRoom
-      // clears this normally), but never leave the button wedged if one is
-      // somehow lost.
-      setTimeout(() => { switching = false; }, 8000);
-    };
 
     // --- Emoji avatar picker ---------------------------------------------------
     // The header button shows the current avatar; clicking it opens a popover
@@ -9157,7 +8544,7 @@
     // Auto-continue toggle (see AUTO_CONTINUE_KEY up top). Reflects the flag on
     // the switch and, when flipped, both persists it and tells the server live
     // via "setAutoRace" so it takes effect from the very next race boundary -
-    // no reconnect needed (the join-option carry is only for room swaps). The
+    // no reconnect needed (the join option covers reconnects). The
     // disabled state tracks the connection, mirroring the Join button.
     function applyAutoContinueUi() {
       autoContinueBtn.setAttribute("aria-checked", autoContinue ? "true" : "false");
@@ -9910,7 +9297,8 @@
       const on = sidebarCollapsed && !compactLayout.matches;
       if (on) document.documentElement.dataset.sidebar = "collapsed";
       else delete document.documentElement.dataset.sidebar;
-      if (sidebarCollapseBtn) sidebarCollapseBtn.setAttribute("aria-expanded", on ? "false" : "true");
+      sidebarTab.setAttribute("aria-expanded", on ? "false" : "true");
+      sidebarTab.title = on ? "Show the sidebar (players and chat)" : "Hide the sidebar";
       // Chat is visible again the moment it's expanded, so clear its unread dot.
       if (!on && typeof clearChatUnread === "function") clearChatUnread();
     }
@@ -9919,57 +9307,11 @@
       try { localStorage.setItem(SIDEBAR_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
       applySidebarCollapsed();
     }
-    if (sidebarCollapseBtn) {
-      sidebarCollapseBtn.addEventListener("click", () => {
-        setSidebarCollapsed(true);
-        if (sidebarReopen) sidebarReopen.focus();   // keep focus on a visible control
-      });
-    }
-    if (sidebarReopen) {
-      sidebarReopen.addEventListener("click", () => {
-        setSidebarCollapsed(false);
-        if (sidebarCollapseBtn) sidebarCollapseBtn.focus();
-      });
-    }
+    sidebarTab.addEventListener("click", () => setSidebarCollapsed(!sidebarCollapsed));
     // A layout that crosses the compact boundary must re-apply (drop the
     // collapse on compact, restore it on desktop).
     compactLayout.addEventListener("change", applySidebarCollapsed);
     applySidebarCollapsed();
-
-    // ---- Full-screen ("focus") typing view --------------------------------
-    // Maximise the typing view: hide the header (both layouts) and, via CSS,
-    // collapse the sidebar on desktop. State is per device and independent of
-    // the manual sidebar collapse above. The button is the only way in/out (no
-    // Escape binding - Escape already means "leave the race"), so it always
-    // stays visible and just swaps its glyph. The <head> script applied the
-    // saved state before paint; this syncs the button and keeps it in step.
-    const FOCUS_KEY = "typingRace.focusMode";
-    let focusMode = false;
-    try { focusMode = localStorage.getItem(FOCUS_KEY) === "1"; } catch (e) { /* ignore */ }
-    function applyFocusMode() {
-      if (focusMode) document.documentElement.dataset.focus = "1";
-      else delete document.documentElement.dataset.focus;
-      if (focusToggle) {
-        focusToggle.setAttribute("aria-pressed", focusMode ? "true" : "false");
-        focusToggle.setAttribute("aria-label", focusMode ? "Restore the normal view" : "Maximize the typing view");
-        focusToggle.title = focusMode ? "Restore the normal view" : "Maximize the typing view";
-      }
-      // The arena's height changed (header/sidebar came or went), so the quote
-      // window's line count and the ghost carets must be recomputed against it.
-      if (typeof updateQuoteWindow === "function") updateQuoteWindow();
-      if (room && typeof renderGhostCarets === "function") renderGhostCarets(room.state);
-      if (typeof refreshRaceChrome === "function") refreshRaceChrome();
-    }
-    function setFocusMode(next) {
-      focusMode = next;
-      try { localStorage.setItem(FOCUS_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
-      applyFocusMode();
-    }
-    if (focusToggle) {
-      focusToggle.addEventListener("click", () => setFocusMode(!focusMode));
-    }
-    // First applied at the END of this script, not here: on compact layouts it
-    // reaches updateQuoteWindow, which reads bindings declared further down.
 
     // Sound cue toggle (Settings). On by default; persisted per browser.
     function applySoundToggleUi() {
@@ -10464,10 +9806,6 @@
     // Primes --kb-inset (and the ghost-caret redraw that hangs off it) now that
     // every binding it touches exists. See updateKeyboardInset.
     updateKeyboardInset();
-    // Same reason: calling this any earlier threw on every compact layout and
-    // aborted the script before it ever connected.
-    applyFocusMode();
-
     // The quote's share of the arena changes whenever a neighbour does - a racer
     // joins, the input appears - without the quote itself being repainted, so
     // re-fit its window then. Runs before paint, so no half-fitted frame shows.

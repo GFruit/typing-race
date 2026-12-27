@@ -30,12 +30,9 @@ import { RaceRoom } from "./rooms/RaceRoom";
 export const server = defineServer({
   transport: new WebSocketTransport({ pingInterval: 5000, pingMaxRetries: 3 }),
   rooms: {
-    // Fill the fullest non-locked room first (most racers before least), per
-    // match-making.md's "Filling Rooms First". Room instances briefly lock
-    // themselves (see RaceRoom's 5-second countdown lock) right before a race
-    // starts, dropping out of matchmaking placement so joinOrCreate falls
-    // through to another room, or spawns a fresh one, instead.
-    race_room: defineRoom(RaceRoom).sortBy({ "metadata.racerCount": -1 }),
+    // Exactly one instance ever exists (see RaceRoom's onCreate and index.ts),
+    // so joinOrCreate always lands everyone in the same lobby.
+    race_room: defineRoom(RaceRoom),
   },
   // Serves client/index.html on the same host/port as the game server, so
   // the deployed site is one process/one URL: no separate static host, and

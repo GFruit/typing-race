@@ -26,41 +26,17 @@ export class Player extends Schema {
 
   /**
    * "watching" = spectating; "racing" = in the race currently being set up or
-   * run; "queued" = holds a racer slot for the race AFTER this one;
-   * "waitlist" = wants a slot but every one of them is taken.
+   * run; "queued" = in the race AFTER this one.
    *
-   * "queued" exists because there are stretches where joining the imminent
-   * race isn't possible but wanting in on the next one is perfectly
-   * reasonable: while a race is live, while its results are up, and in the
-   * last few seconds of a countdown (see RaceRoom's LOCK_AT_COUNTDOWN_SECONDS
-   * / acceptsNewRacers()). A queued player occupies a racer slot immediately
-   * (so the room can't be oversubscribed) but takes no part in the current
-   * race - no progress, no wpm, no place - and is promoted to "racing"
-   * wholesale when the room next settles back to "waiting" (see RaceRoom's
-   * resetToWaiting()).
-   *
-   * "waitlist" is the opposite kind of waiting, and the distinction matters:
-   * a queued player HAS a slot and is guaranteed the next race, a waitlisted
-   * player has NO slot (they don't count toward MAX_RACERS at all) and is
-   * simply first in line for whenever one frees up - which only happens when
-   * a racer gives theirs up or leaves, never merely because a race ended.
-   * They're promoted one at a time, in `waitlistOrder`, by RaceRoom's
-   * promoteFromWaitlist(). It replaced the old hard refusal: opting into a
-   * full room used to be silently ignored, leaving a dead "Race Full" button.
+   * "queued" is what opting in gives you when the imminent race can't be joined:
+   * while one is live, while its results are up, and in the last seconds of a
+   * countdown (see RaceRoom's acceptsNewRacers()). A queued player takes no part
+   * in the current race and becomes "racing" when the room next settles back to
+   * "waiting".
    *
    * Only the SERVER may change this (via the "setStatus" message handler).
    */
   @type("string") status: string = "watching";
-
-  /**
-   * Position in the race queue, as a per-room counter that only ever
-   * increases (0 = not on the waitlist). Stamped when a player joins the
-   * waitlist and cleared when they leave or are promoted off it, so the
-   * displayed "#1, #2, #3" is just this field's sort order - which means
-   * everyone behind a departing waitlister moves up by itself, with nothing
-   * to renumber.
-   */
-  @type("number") waitlistOrder: number = 0;
 
   /**
    * Race progress, computed and owned by the server from the client's raw
@@ -88,12 +64,12 @@ export class Player extends Schema {
   @type("boolean") afk: boolean = false;
 
   /**
-   * WHEN this player took their racer slot, as a per-room counter that only
-   * ever increases (0 = they have never held one here). Stamped by RaceRoom
+   * WHEN this player opted into racing, as a per-room counter that only ever
+   * increases (0 = never has). Stamped by RaceRoom
    * the moment a player becomes "racing" or "queued", and deliberately NOT
    * cleared when they drop back to "watching": a mid-race AFK dropout keeps
    * its leaderboard row, and that row must keep its position rather than
-   * jump. Re-taking a slot re-stamps it, so the order is always "who opted
+   * jump. Opting in again re-stamps it, so the order is always "who opted
    * in first", not "who first ever raced".
    *
    * Clients order both the sidebar racer list and the race tracks by it, so
@@ -102,14 +78,11 @@ export class Player extends Schema {
   @type("number") slotOrder: number = 0;
 
   /**
-   * A random identifier the CLIENT generates once per browser tab (see
-   * client/index.html's `myClientId`) and sends on every join, including a
-   * post-race merge/Switch Lobby redirect. Unlike the Colyseus sessionId
-   * (which is different every single join/redirect, even for the exact
-   * same browser tab), this stays stable across a tab's whole session -
-   * it's what lets a client recognize "this player was already in my
-   * lobby before this merge, so don't re-announce them" (see
-   * ChatMessage.aboutClientId and client/index.html's `myKnownClientIds`).
+   * A random identifier the CLIENT generates once per browser tab and sends on
+   * every join. Unlike the Colyseus sessionId, which is new on every join, it
+   * stays the same for the tab's whole visit: it lets the server drop a tab's
+   * stale duplicate session, and lets clients recognize someone they already
+   * know (see ChatMessage.aboutClientId).
    */
   @type("string") clientId: string = "";
 }
@@ -132,10 +105,6 @@ export class ChatMessage extends Schema {
   /**
    * True for a server-generated announcement ("X joined the lobby" /
    * "X left the lobby" - see RaceRoom's onJoin/onLeave/postSystemMessage).
-   * A join is posted the exact same way whether it's a brand new visitor
-   * or someone arriving via a post-race merge/Switch Lobby redirect, per
-   * match-making.md's "Always Frame Joins the Same Way": nothing here
-   * distinguishes the two, so a merge never reads as "you were moved".
    */
   @type("boolean") system: boolean = false;
 
@@ -144,10 +113,8 @@ export class ChatMessage extends Schema {
 
   /**
    * Only meaningful when `system` is true: which player this announcement
-   * concerns, by their persistent `Player.clientId` (not a Colyseus
-   * sessionId, which wouldn't survive a merge/redirect). Lets a client
-   * recognize and skip an announcement about its own arrival, or about
-   * someone it already knew from the room it just came from.
+   * concerns, by their persistent `Player.clientId`. Lets a client skip the
+   * announcement of its own arrival, or of someone it already knew.
    */
   @type("string") aboutClientId: string = "";
 }
@@ -182,17 +149,6 @@ export class RaceState extends Schema {
    * the text happens to repeat.
    */
   @type("number") quoteId: number = 0;
-
-  /**
-   * Mirrors `countTakenSlots()`; how many of MAX_RACERS's racer slots are
-   * currently spoken for - `status === "racing"` PLUS `status === "queued"`,
-   * since a queue spot reserves a real slot (see Player.status). Kept in
-   * synced state (cheap, small) so clients can show "3/5" - and decide
-   * whether joining/queueing is even possible - without counting players
-   * themselves; also pushed into the room's matchmaking metadata (see
-   * RaceRoom's `updateRacerCount()`) for cross-room fullest-first placement.
-   */
-  @type("number") racerCount: number = 0;
 
   /** Everyone currently connected, keyed by their Colyseus sessionId. */
   @type({ map: Player }) players = new MapSchema<Player>();

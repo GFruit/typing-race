@@ -34,8 +34,10 @@ race state and stats; clients only send *intents* (e.g. "I want to race",
 ```
 
 ## Core model
-- **One shared room**, registered under the name `race_room`.
-  `client.joinOrCreate("race_room")` funnels everyone into a single instance.
+- **One lobby**, registered under the name `race_room`, with no racer limit.
+  Opened at server start (`index.ts`), kept open while empty, and
+  `RaceRoom.onCreate` refuses a second, so `joinOrCreate` always puts everyone
+  together.
 - **RaceState** (the synchronized state, in `schema/RaceState.ts`):
   - `phase: string`, room lifecycle: `"waiting" | "countdown" | "racing" | "finished"`.
   - `countdown: number`, reused for two waits: seconds until the race starts
@@ -70,34 +72,12 @@ race state and stats; clients only send *intents* (e.g. "I want to race",
     server-assigned random one, captured from synced state) in `localStorage`
     and sends it back as a join option, so an avatar stays stable across
     reloads.
-  - `status: string`: `"watching"` (spectating), `"racing"` (in the race being
-    set up or run), `"queued"` (holding a racer slot for the race AFTER this
-    one), or `"waitlist"` (wants in, but every slot is taken). Joining as
-    `"racing"` is only allowed while the room can still take racers for the
-    current race (`phase` `"waiting"`, or a `"countdown"` with more than
-    `LOCK_AT_COUNTDOWN_SECONDS` left - see `acceptsNewRacers()`); opting in
-    outside that window yields `"queued"` instead of being refused, and the
-    whole queue is promoted to `"racing"` when the room next settles back to
-    `"waiting"`. Bailing out to `"watching"` is always allowed from any of
-    them, even mid-race. `"racing"` and `"queued"` occupy one of the
-    `MAX_RACERS` slots; `"waitlist"` does NOT - capacity-wise a waitlisted
-    player is a spectator, which is what keeps the cap honest while the queue
-    behind it stays unbounded.
-  - Seats can also be HELD for a player another room has already redirected
-    here but who hasn't finished connecting yet - server-only bookkeeping on
-    the room instance, keyed by `clientId` (see RaceRoom's `reserveSlots` /
-    `countCommittedSlots`), never in synced state. Capacity decisions all read
-    "sat in + held", so nothing can take a seat out from under someone
-    mid-jump. `state.racerCount` counts held seats too.
-  - `waitlistOrder: number`, position in the race queue (0 = not in it), from
-    a per-room counter that only increases. The displayed "#1, #2" is this
-    field's sort order, so a departure renumbers everyone behind by itself.
-    Slots are handed to the front of the line by `promoteFromWaitlist()`,
-    which runs whenever one frees up (Spectate, a departure, an AFK kick) -
-    NOT when a race merely ends, since its racers keep their slots for the
-    next one. A promoted player lands as `"racing"` or `"queued"` by the same
-    `acceptsNewRacers()` rule as any opt-in, so coming off the queue mid-race
-    never drops anyone into a race already underway.
+  - `status: string`: `"watching"`, `"racing"` (in the race being set up or run)
+    or `"queued"` (in the race AFTER this one). Opting in gives `"racing"` while
+    `acceptsNewRacers()` holds (`"waiting"`, or a `"countdown"` with more than
+    `JOIN_CUTOFF_SECONDS` left) and `"queued"` otherwise; queued players become
+    `"racing"` when the room next settles back to `"waiting"`. Backing out to
+    `"watching"` is always allowed, even mid-race.
   - `progress: number`, 0..1 fraction of the quote typed correctly so far.
   - `wpm: number`, live words-per-minute, server-computed.
   - `finished: boolean`, true once `progress` reaches 1. False for stragglers
@@ -105,13 +85,10 @@ race state and stats; clients only send *intents* (e.g. "I want to race",
   - `place: number`, final standing (1 = first, ...), 0 until ranked. Assigned
     in finish order; racers still going when the race times out are ranked
     afterward by progress.
-  - `slotOrder: number`, a per-room counter stamped the moment this player
-    takes a racer slot (`"racing"` or `"queued"`); 0 = never held one here.
-    Only ever increases, and is deliberately NOT cleared on the way back to
-    `"watching"`, so an AFK dropout's leaderboard row keeps its position.
-    Re-taking a slot re-stamps it, so it means "who opted in first", not "who
-    first ever raced". Clients order both the sidebar racer list and the race
-    tracks by it, so the sidebar's order IS the track order.
+  - `slotOrder: number`, a per-room counter stamped on opting in; 0 = never
+    has. Deliberately NOT cleared on the way back to `"watching"`, so an AFK
+    dropout's leaderboard row keeps its position. Clients order both the sidebar
+    racer list and the race tracks by it.
   - `afk: boolean`, true if the server auto-moved this player to `"watching"`
     for going idle mid-race (no `"typeProgress"` for INACTIVITY_TIMEOUT_MS).
     Reset false at the start of every race. Lets clients keep their
@@ -192,6 +169,11 @@ The scaffold may instead generate the older `@colyseus/tools` style with
         chat history through a merge needed no new work, already unbroken).
         A quote-update toast was tried and then deliberately dropped per
         user feedback - see Status log.
+- [ ] **One lobby** (replaces Step 5's multiple rooms).
+  - [x] Server and buttons: a single uncapped lobby; merging, Switch Lobby, seat
+        holds and the race queue removed.
+  - [ ] Layout for a crowded lobby: a scrolling racer list, checked with 10-20
+        bots on desktop and phone.
 - [x] **Step 6: Mobile.** A compact layout for phones (client-only, no server
       or schema changes). The wide layout is deliberately untouched - see the
       Status log entry for the breakpoint and what it rearranges.
@@ -4057,3 +4039,30 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   - It was first built as an optional style beside the old look, then folded into
     the base rules. Verified by comparing computed styles before and after the
     fold (both themes, three viewports), plus real races in headless Chrome.
+- 2026-12-27: One lobby for everyone, with no racer limit (user decision: the
+  site is small, and splitting visitors across rooms made it look empty).
+  Removed: the 5-racer cap, fullest-room matchmaking, the countdown lock,
+  post-race merging, Switch Lobby, seat holds, the race queue ("waitlist") and
+  the client logic that hid room moves. Older entries about those are history.
+  - The room is created at server start, stays open while empty, and refuses a
+    second instance (a client could otherwise ask Colyseus for one). Since it
+    outlives its visitors, admin bots and "Disable AFK kick" are cleared when the
+    last real player leaves.
+  - Opting in during a countdown's last 3 seconds, a race or its results still
+    means "Join Next Race". `racerCount` and `waitlistOrder` left the schema.
+  - "All tracks" already fell back to the shared track by measuring the arena, so
+    larger fields needed no change there.
+  - Auto-continue and the sidebar's icon buttons now share its top row.
+  - Fixed: a tab returning as a new session showed up twice until its old session
+    timed out, then announced itself as leaving. `onJoin` now also drops an old
+    session that has already disconnected.
+  - Known until the layout step: a crowded lobby's racer list squeezes the chat.
+  - Verified in headless Chrome: 13 racers through a full race cycle, late
+    arrivals, reconnects, an emptied lobby, and a refused second room.
+- 2026-12-27: Removed the full-screen typing view (`#focusToggle`,
+  `data-focus`). It did nearly the same as collapsing the sidebar, and having
+  both was confusing (user feedback). The sidebar collapse stays; the race clock
+  moved into the corner the button left.
+- 2026-12-27: The sidebar is hidden and shown by one tab on its outer edge
+  (`#sidebarTab`), at the same height either way. Before, the hide arrow was in
+  the sidebar's top row and the show tab halfway down the screen.

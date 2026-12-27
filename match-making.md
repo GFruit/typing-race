@@ -1,3 +1,6 @@
+> Superseded 2026-12-27: there is now one lobby for everyone (see ARCHITECTURE.md).
+> Kept for history.
+
 # Typing Game Architecture: The "Seamless Lobby" Setup
 
 ## The Big Picture
