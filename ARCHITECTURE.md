@@ -177,9 +177,9 @@ The scaffold may instead generate the older `@colyseus/tools` style with
 - [x] **Step 6: Mobile.** A compact layout for phones (client-only, no server
       or schema changes). The wide layout is deliberately untouched - see the
       Status log entry for the breakpoint and what it rearranges.
-- [x] **Auto-continue (opt-in back-to-back racing).** Finishing a race now
+- [x] **Auto-join (opt-in back-to-back racing).** Finishing a race now
       returns you to spectating by default (re-opt-in per race, no pressure);
-      an opt-in "Auto-continue" toggle under the Join button keeps power users
+      an opt-in "Auto-join" toggle under the Join button keeps power users
       in for seamless back-to-back races. See Status log.
 
 ## Status log
@@ -4083,3 +4083,28 @@ The scaffold may instead generate the older `@colyseus/tools` style with
 - 2026-12-27: Clicking your name in the header edits it in place (`#usernameInput`
   over `#usernameDisplay`) instead of opening Settings. Enter or clicking away
   saves, Escape cancels. The Settings name field still works too. Client-only.
+- 2026-12-27: The avatar picker opens without a delay (client-only). It was
+  `display: none` while closed, so all 1000+ emoji were laid out again on every
+  open, and the old warm-up painted at `opacity: 0`, which browsers skip. Now it
+  is rendered once the page is idle and stays rendered while closed, at
+  `opacity: .001` and `inert`. Hovering the header avatar shows a pencil badge.
+  Hover styles key off `<html data-pointer>` (the pointer last used), because
+  `@media (hover)` is wrong on some Windows touchscreen PCs.
+- 2026-12-27: "Auto-continue" is now called "Auto-join" (label and code). The saved
+  setting keeps its old key, `typingRace.autoContinue`.
+- 2026-12-27: The header's WPM chip shows today's average instead of the last 10
+  races, where a good race could leave the number unchanged or lower because a
+  better one dropped out. Client-only.
+  - Clicking it opens a calendar (`#wpmCal`, a modal `<dialog>`): each day's
+    average and race count, tinted by speed. Clicking the month zooms out to the
+    year, clicking a month zooms back in. Month and year averages are per race,
+    not per day. It closes when your race starts, since it covers the text.
+  - Stored per browser in `typingRace.wpmDays` as `{day, races, sum}`, by the
+    player's local date. Shown to one decimal, so small changes stay visible.
+  - The old `typingRace.wpmHistory` had no dates, so it is no longer read.
+- 2026-12-27: Settings > Profile has "Don't save my scores" (`typingRace.noSave`,
+  off by default). While on, finished races don't count toward the daily average
+  or calendar, and the header chip (the way into the calendar) is hidden. What
+  counts is the setting when the race ends. Client-only.
+- 2026-12-27: Tooltips have the site's own look (`#tooltip`). Set `title` as
+  usual and it's picked up; a line break makes a smaller second line. Mouse only.

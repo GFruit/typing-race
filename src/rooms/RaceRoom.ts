@@ -255,7 +255,7 @@ export class RaceRoom extends Room {
   // grace: the terminate surfaces as an abnormal 1006 close, which would
   // otherwise look like a network blip and get the longer grace.
   private beaconLeaving = new Set<string>();
-  // Who has "auto-continue" on: their sessionId sits here while they want to be
+  // Who has "auto-join" on: their sessionId sits here while they want to be
   // kept in every race back-to-back, instead of dropping to spectating once a
   // race ends (the default - see demoteFinishedRacers). Purely a per-player
   // preference the client owns (localStorage) and re-asserts on every join and
@@ -308,7 +308,7 @@ export class RaceRoom extends Room {
       this.onRosterChanged();
     },
 
-    // Toggle "auto-continue" for this client (see autoRaceSessions): when on,
+    // Toggle "auto-join" for this client (see autoRaceSessions): when on,
     // the player is kept racing back-to-back rather than dropped to spectating
     // when a race ends. Pure preference - it changes nothing about the current
     // race and only takes effect at the next race boundary (demoteFinishedRacers),
@@ -718,7 +718,7 @@ export class RaceRoom extends Room {
 
   onJoin(client: Client, options: { name?: string; clientId?: string; emoji?: string; autoRace?: boolean }) {
     const player = new Player();
-    // The auto-continue preference lives client-side (localStorage) and is sent
+    // The auto-join preference lives client-side (localStorage) and is sent
     // on every join.
     if (options?.autoRace) this.autoRaceSessions.add(client.sessionId);
     else this.autoRaceSessions.delete(client.sessionId);
@@ -798,7 +798,7 @@ export class RaceRoom extends Room {
     // Already gone if onJoin dropped it as a stale duplicate.
     if (player) this.postSystemMessage(`${player.name} left the lobby.`, player.clientId, true);
     this.state.players.delete(client.sessionId);
-    // Forget their auto-continue preference for this room; a returning client
+    // Forget their auto-join preference for this room; a returning client
     // re-asserts it on its next join (see onJoin).
     this.autoRaceSessions.delete(client.sessionId);
     // The room outlives its visitors, so when the last real one leaves, drop the
@@ -1047,10 +1047,10 @@ export class RaceRoom extends Room {
         // decide whether they're in the next one. By default they're not:
         // finishing returns you to spectating and you re-opt-in for the next
         // race, so a casual player is never swept into back-to-back races
-        // without a fresh "yes". The exception is auto-continue (see
+        // without a fresh "yes". The exception is auto-join (see
         // autoRaceSessions) and bots, who stay in.
         this.demoteFinishedRacers();
-        // Whoever's still in after that - auto-continue racers, bots, and
+        // Whoever's still in after that - auto-join racers, bots, and
         // anyone who queued during the race - is in the next race, and
         // resetToWaiting starts it. If nobody is, the room just sits in
         // "waiting" until someone opts in.
@@ -1063,7 +1063,7 @@ export class RaceRoom extends Room {
    * The default post-race behavior: turn the just-finished racers back into
    * spectators so racing is opt-in per race rather than sticky. Skips bots
    * (they exist to keep the field populated - see the bot tools) and anyone
-   * with auto-continue on (see autoRaceSessions / the "setAutoRace" message),
+   * with auto-join on (see autoRaceSessions / the "setAutoRace" message),
    * who are deliberately kept in for seamless back-to-back races. Only touches
    * "racing" - "queued" players explicitly asked for the next race, so they're
    * promoted normally by resetToWaiting's promoteQueuedRacers().

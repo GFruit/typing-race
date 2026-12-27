@@ -30,14 +30,14 @@
       --c-deep: #1b1d1f;      /* fields */
       --c-shell: #25282b;     /* sidebar, bottom bar */
       --c-pop: #25282b;       /* popovers, chat panel */
-      --c-strip: #25282b;     /* Auto-continue strip */
+      --c-strip: #25282b;     /* Auto-join strip */
       --c-hover: #33373b;     /* strip/tab hover */
       --c-hover2: #2f3337;    /* settings row hover */
       --c-line: #3c4045;      /* hairlines, quiet buttons */
       --c-line2: #50555b;     /* stronger borders */
       --c-faint: #999da1;     /* faint text, AFK */
       --c-mute: #aeb1b4;      /* muted text, untyped quote */
-      --c-strip-ink: #b9bcbe; /* Auto-continue text */
+      --c-strip-ink: #b9bcbe; /* Auto-join text */
       --c-soft: #b9bcbe;      /* secondary text */
       --c-ink3: #cfd1d1;
       --c-ink2: #dddedc;      /* quiet button text */
@@ -131,29 +131,31 @@
        (gear) button, pushed to the right edge together. */
     #identityBox { margin-left: auto; display: flex; align-items: center; gap: 2px; }
 
-    /* Rolling average WPM chip, leftmost in the identity cluster (just left of
-       the avatar). --wpm-rest is the resting number colour so the flash
+    /* Today's average WPM, leftmost in the identity cluster (just left of the
+       avatar). Clicking it opens the past days. --wpm-rest is the resting number colour so the flash
        keyframes can dip to a gain/loss hue and return to the right base in
        either theme without hard-coding it. */
     #wpmStat {
       --wpm-rest: var(--c-info);
-      position: relative; display: flex; align-items: baseline; gap: 6px;
+      position: relative; display: flex; align-items: center; gap: 6px;
       margin-right: 8px; padding: 4px 11px;
       background: var(--c-deep); border: 1px solid var(--c-line); border-radius: 11px;
-      cursor: default; user-select: none;
+      cursor: pointer; user-select: none;
       transition: transform .18s ease-out, border-color .35s ease, box-shadow .35s ease;
     }
+    #wpmStat:hover { border-color: var(--c-faint); }
+    #wpmStat:focus-visible { outline: 2px solid var(--c-info); outline-offset: 1px; }
     #wpmStatValue {
       font-size: 21px; font-weight: 700; line-height: 1;
       color: var(--wpm-rest); font-variant-numeric: tabular-nums;
     }
     /* Empty state (no finished races yet): the dash reads as inert, not a zero. */
     #wpmStat[data-empty="1"] #wpmStatValue { color: var(--c-faint); }
+    #wpmStat[hidden] { display: none; } /* "Don't save my scores" is on */
     #wpmStatCap {
       display: flex; flex-direction: column; line-height: 1.02;
       font-size: 8px; font-weight: 700; letter-spacing: .07em;
-      text-transform: uppercase; color: var(--c-mute);
-      transform: translateY(-1px);
+      text-transform: uppercase; color: var(--c-mute); text-align: left;
     }
     /* Floating +/- badge: rides just above the chip and drifts up as it fades,
        so a change is legible at a glance without shoving the layout around. */
@@ -187,6 +189,141 @@
       100% { opacity: 0; transform: translateY(-13px) scale(.95); }
     }
 
+    /* The calendar behind the chip: a month of days, or a year of months. A
+       modal <dialog>, so focus, Escape and the backdrop come from the browser.
+       Colors go through --cal-* so the light theme only re-values those. */
+    #wpmCal {
+      --cal-bg: var(--c-pop); --cal-cell: var(--c-hover2); --cal-line: var(--c-line2);
+      --cal-ink: var(--c-ink); --cal-mute: var(--c-mute); --cal-heat: var(--c-info);
+      width: min(680px, calc(100vw - 20px)); max-width: none;
+      max-height: calc(100dvh - 20px); padding: 18px 20px 16px;
+      overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin;
+      background: var(--cal-bg); color: var(--cal-ink);
+      border: 1px solid var(--cal-line); border-radius: 16px; outline: none;
+      box-shadow: 0 24px 70px rgba(10, 11, 12, .6);
+    }
+    html[data-theme="light"] #wpmCal {
+      --cal-bg: var(--l-shell); --cal-cell: var(--l-card); --cal-line: var(--l-line2);
+      --cal-ink: var(--l-ink); --cal-mute: var(--l-soft); --cal-heat: var(--l-finished);
+    }
+    #wpmCal::backdrop { background: rgba(10, 11, 12, .55); }
+    .cal-head { display: flex; align-items: center; gap: 4px; margin-bottom: 12px; }
+    .cal-head button {
+      height: 36px; min-width: 36px; padding: 0 8px; border: 0; border-radius: 9px;
+      display: grid; place-items: center; background: transparent; color: var(--cal-ink); cursor: pointer;
+      font-size: 14px; font-weight: 600;
+    }
+    .cal-head button:hover:not(:disabled) { background: var(--cal-cell); }
+    .cal-head button:disabled { cursor: default; }
+    .cal-head .cal-step:disabled { opacity: .3; }
+    #calTitle { display: flex; align-items: center; gap: 8px; margin: 0 auto 0 -8px; font-size: 20px; font-weight: 700; white-space: nowrap; }
+    #calTitle:disabled svg { display: none; }
+    #calToday { color: var(--cal-heat); }
+    #wpmCal button:focus-visible { outline: 2px solid var(--cal-heat); outline-offset: 1px; }
+
+    /* Same height for every month and for the year, so nothing jumps while
+       browsing: a month with fewer weeks gets taller rows. */
+    #calBody {
+      display: flex; flex-direction: column; gap: 6px;
+      height: clamp(290px, calc(100dvh - 170px), 470px);
+    }
+    .cal-week, .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+    .cal-week { font-size: 12px; font-weight: 600; color: var(--cal-mute); text-align: center; }
+    .cal-grid { flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
+    .cal-grid[data-mode="year"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    /* --heat (0-55%) is how fast that day or month was, against the others. */
+    .cal-cell {
+      position: relative; min-width: 0; padding: 4px; border: 0; border-radius: 10px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+      color: var(--cal-mute); font-variant-numeric: tabular-nums; line-height: 1.2;
+    }
+    .cal-cell[data-raced] {
+      color: var(--cal-ink);
+      background: color-mix(in srgb, var(--cal-heat) var(--heat), var(--cal-cell));
+    }
+    .cal-date { position: absolute; top: 5px; left: 8px; font-size: 12px; font-weight: 600; }
+    .cal-cell[data-now] { box-shadow: inset 0 0 0 2px var(--c-accent); }
+    .cal-avg { font-size: 20px; font-weight: 700; }
+    .cal-races { font-size: 11px; }
+    .cal-grid[data-mode="month"] .cal-cell[data-raced] { padding-top: 16px; }
+    .cal-grid[data-mode="year"] .cal-date { position: static; font-size: 14px; }
+    .cal-grid[data-mode="year"] .cal-avg { font-size: 24px; }
+    .cal-grid[data-mode="year"] .cal-cell:not(:disabled) { cursor: pointer; }
+    .cal-grid[data-mode="year"] .cal-cell:not(:disabled):hover { box-shadow: inset 0 0 0 2px var(--cal-line); }
+    .cal-grid[data-mode="year"] .cal-cell[data-now]:hover { box-shadow: inset 0 0 0 2px var(--c-accent); }
+    .cal-grid[data-mode="year"] .cal-cell:disabled { opacity: .5; }
+
+    .cal-foot {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      margin-top: 12px; font-size: 13px; color: var(--cal-mute);
+    }
+    #calSummary b { color: var(--cal-ink); }
+    #calLegend { display: flex; align-items: center; gap: 6px; flex-shrink: 0; font-size: 12px; }
+    #calLegend i {
+      width: 48px; height: 8px; border-radius: 4px;
+      background: linear-gradient(90deg, var(--cal-cell), color-mix(in srgb, var(--cal-heat) 55%, var(--cal-cell)));
+    }
+    #calLegend[hidden] { display: none; }
+
+    @media (max-width: 560px) {
+      #wpmCal { padding: 10px 10px 12px; }
+      .cal-head { margin-bottom: 6px; gap: 0; }
+      #calTitle { margin-left: 0; font-size: 17px; }
+      #calBody, .cal-week, .cal-grid { gap: 4px; }
+      .cal-week { font-size: 11px; }
+      .cal-cell { padding: 2px; border-radius: 8px; }
+      .cal-date { top: 3px; left: 5px; font-size: 11px; }
+      .cal-avg { font-size: 15px; }
+      .cal-races { font-size: 10px; }
+      .cal-grid[data-mode="year"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .cal-grid[data-mode="year"] .cal-avg { font-size: 20px; }
+      /* The summary gets the whole line, so the box keeps its height. */
+      .cal-foot { padding: 0 2px; }
+      #calLegend { display: none; }
+    }
+    @media (max-width: 375px) { #calToday { display: none; } }
+    /* Too narrow for "12 races" inside a day; the tooltip still has it. */
+    @media (max-width: 350px) {
+      .cal-grid[data-mode="month"] .cal-races { display: none; }
+      .cal-avg { font-size: 13px; }
+    }
+    /* A phone held sideways: thin rows, with the date beside the number. */
+    @media (max-height: 460px) {
+      #wpmCal { padding: 10px 16px; }
+      .cal-head { margin-bottom: 4px; }
+      #calBody { height: max(210px, calc(100dvh - 132px)); gap: 4px; }
+      .cal-grid { gap: 4px; }
+      .cal-foot { margin-top: 8px; }
+      .cal-grid[data-mode="month"] .cal-races { display: none; }
+      .cal-grid[data-mode="month"] .cal-cell[data-raced] { padding: 0; }
+      .cal-grid[data-mode="month"] .cal-avg { font-size: 16px; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      #wpmCal[open] { animation: settings-in .15s ease-out; }
+      #calBody[data-zoom] { animation: cal-zoom .2s ease-out; }
+      #calBody[data-zoom="out"] { --from: 1.15; }
+      #calBody[data-zoom="in"] { --from: .85; }
+    }
+    @keyframes cal-zoom { from { opacity: 0; transform: scale(var(--from)); } }
+
+    /* The one tooltip, shown for whatever has a title (see "Tooltips" in the
+       script). A popover, so it also sits above the calendar dialog. */
+    #tooltip {
+      position: fixed; inset: auto; margin: 0; pointer-events: none;
+      max-width: min(280px, calc(100vw - 16px)); padding: 6px 10px;
+      background: var(--k-key); color: var(--k-key-ink);
+      border: 1px solid var(--k-field-edge); border-radius: 8px;
+      box-shadow: 0 6px 18px rgba(10, 11, 12, .35);
+      font-size: 13px; font-weight: 500; line-height: 1.4; text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    #tooltip span { display: block; }
+    #tooltip span + span { font-size: 12px; font-weight: 400; opacity: .75; }
+    @media (prefers-reduced-motion: no-preference) {
+      #tooltip:popover-open { animation: tooltip-in .1s ease-out; }
+    }
+    @keyframes tooltip-in { from { opacity: 0; } }
+
     #settingsBox { position: relative; }
     #settingsBtn {
       cursor: pointer; font-size: 18px; line-height: 1;
@@ -217,11 +354,23 @@
     #usernameDisplay:focus-visible { outline: 2px solid var(--c-info); outline-offset: 1px; }
     #emojiBox { position: relative; }
     #emojiBtn {
-      cursor: pointer; font-size: 20px; line-height: 1;
+      position: relative; cursor: pointer; font-size: 20px; line-height: 1;
       background: transparent; border: 0; border-radius: 8px;
-      padding: 3px 5px; transition: transform .12s ease-out;
+      padding: 3px 5px; transition: transform .12s ease-out, background-color .12s ease-out;
     }
     #emojiBtn:hover { transform: scale(1.18); }
+    /* Hovering brings up a small pencil badge: "you can change this". Only
+       for a mouse (data-pointer, see notePointer): a tap would leave it stuck
+       on, and "@media (hover)" is wrong on some Windows touchscreen PCs. */
+    html[data-pointer="mouse"] #emojiBtn:hover { background: var(--c-line); }
+    #emojiBtn::after {
+      content: ""; position: absolute; right: -4px; bottom: -4px;
+      width: 14px; height: 14px; border-radius: 50%; pointer-events: none;
+      background: var(--c-accent) url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Cpath%20d='M2%2014l1-4%207.5-7.5a1.4%201.4%200%200%201%202%200l1%201a1.4%201.4%200%200%201%200%202L6%2013z'%20fill='%23fff'/%3E%3C/svg%3E") center / 8px no-repeat;
+      opacity: 0; transform: scale(.5);
+      transition: opacity .12s ease-out, transform .12s ease-out;
+    }
+    html[data-pointer="mouse"] #emojiBtn:hover::after, #emojiBtn:focus-visible::after { opacity: 1; transform: none; }
     #emojiBtn:focus-visible { outline: 2px solid var(--c-info); outline-offset: 1px; }
     /* Anchored to the button's right edge (right:0) so the popover grows
        leftward and stays on-screen next to the viewport's right side. */
@@ -232,7 +381,12 @@
       padding: 0; width: min(348px, 92vw);
       box-shadow: 0 12px 32px rgba(10, 11, 12, .6);
     }
-    #emojiPicker[data-open="1"] { display: flex; }
+    /* Once warmed (see warmEmojiPicker) the closed picker stays laid out and
+       painted, just invisible, so opening it is only an opacity change. It has
+       to be .001 and not 0: browsers skip painting at exactly 0. While closed
+       it's also `inert`, so it can't be clicked, focused or read out. */
+    #emojiPicker[data-warm="1"] { display: flex; opacity: .001; will-change: opacity; pointer-events: none; }
+    #emojiPicker[data-open="1"] { display: flex; opacity: 1; pointer-events: auto; }
     /* Compact layout only - see the media block near the bottom of this
        stylesheet, which is what makes it visible. */
     #emojiClose { display: none; }
@@ -1268,7 +1422,7 @@
       min-width: 0; padding: 6px 12px; border-radius: 8px; font-size: 12px;
     }
 
-    /* The sidebar's top row: Auto-continue, plus whichever icon buttons the
+    /* The sidebar's top row: Auto-join, plus whichever icon buttons the
        sheet needs (close / view toggle). */
     .sidebar-top {
       flex-shrink: 0; display: flex; align-items: center; gap: 8px;
@@ -1276,14 +1430,14 @@
       background: var(--c-strip);
     }
 
-    /* --- Auto-continue toggle ---------------------------------------------
+    /* --- Auto-join toggle ---------------------------------------------
        A slim opt-in strip at the top of the sidebar. Deliberately quiet when
        off, in the sidebar's own tone, so it never
        competes with the Join CTA in the typing panel. When ON it picks up a restrained
        accent echo of that CTA (lit icon + the switch on the
        right), so "I'm set to keep racing" reads at a glance without shouting.
        Whole thing is one clickable switch. */
-    .auto-continue {
+    .auto-join {
       flex: 1; min-width: 0;
       display: flex; align-items: center; gap: 8px;
       padding: 10px 4px 10px 16px;
@@ -1292,24 +1446,24 @@
       cursor: pointer; text-align: left;
       transition: background .18s ease, color .18s ease;
     }
-    .auto-continue:hover:not(:disabled) { background: var(--c-hover); color: var(--c-ink3); }
-    .auto-continue:focus-visible { outline: 2px solid var(--c-info); outline-offset: -2px; }
-    .auto-continue:disabled { opacity: .4; cursor: default; }
-    .auto-continue .ac-icon {
+    .auto-join:hover:not(:disabled) { background: var(--c-hover); color: var(--c-ink3); }
+    .auto-join:focus-visible { outline: 2px solid var(--c-info); outline-offset: -2px; }
+    .auto-join:disabled { opacity: .4; cursor: default; }
+    .auto-join .ac-icon {
       flex-shrink: 0; opacity: .8;
       transition: color .18s ease, opacity .18s ease, transform .4s ease;
     }
-    .auto-continue .ac-label { flex: 1; }
+    .auto-join .ac-label { flex: 1; }
     /* The state is shown by the same .switch the Settings rows use. Here it's
        a plain span: the whole strip is the button (and the role=switch). */
-    .auto-continue .switch { cursor: inherit; }
+    .auto-join .switch { cursor: inherit; }
     /* ON: the icon takes the accent. */
-    .auto-continue[aria-checked="true"] { color: var(--c-ink); }
-    .auto-continue[aria-checked="true"] .ac-icon { color: var(--c-accent); opacity: 1; }
+    .auto-join[aria-checked="true"] { color: var(--c-ink); }
+    .auto-join[aria-checked="true"] .ac-icon { color: var(--c-accent); opacity: 1; }
     /* Flipping it on gives the "repeat" icon one quiet spin - literal for a
        beat, then still. Reversed when switching off. Motion-safe only. */
     @media (prefers-reduced-motion: no-preference) {
-      .auto-continue[aria-checked="true"] .ac-icon { transform: rotate(360deg); }
+      .auto-join[aria-checked="true"] .ac-icon { transform: rotate(360deg); }
     }
 
     /* Roster block: "Racers" (in join order, matching the race tracks) then
@@ -1488,7 +1642,7 @@
       .sidebar li, .chat-msg, #chatInput { font-size: 15px; }
       .section-header h2, .section-count, .roster-tag { font-size: 13px; }
       .roster-stat { font-size: 14px; }
-      .auto-continue { font-size: 14px; }
+      .auto-join { font-size: 14px; }
       /* 3 and 2 rows at the taller 31px row (see .spectators). */
       .spectators { max-height: 93px; }
       .roster[data-density="1"] .spectators { max-height: 62px; }
@@ -1593,9 +1747,10 @@
       h1 { font-size: 21px; }
       #usernameDisplay { max-width: 76px; font-size: 12px; padding: 4px 6px; }
       /* Tighten the WPM chip on phones so wordmark + chip + avatar + name +
-         gear all still clear each other; it's the same number, just smaller. */
-      #wpmStat { margin-right: 5px; padding: 3px 8px; gap: 4px; }
-      #wpmStatValue { font-size: 18px; }
+         gear all still clear each other: smaller, caption under the number. */
+      #wpmStat { flex-direction: column; margin-right: 2px; padding: 3px 7px; gap: 1px; }
+      #wpmStatValue { font-size: 17px; }
+      #wpmStatCap { flex-direction: row; gap: 3px; letter-spacing: 0; }
       #emojiBtn { font-size: 22px; padding: 5px 6px; }
       #settingsBtn { font-size: 19px; padding: 5px 6px; }
       /* On narrow phones the name shortens so the gear stays on screen; below
@@ -2130,11 +2285,9 @@
 
     /* Touch devices at any width: hover transforms stick after a tap and read
        as the element having jammed. Nothing here fires on a mouse. */
-    @media (hover: none) {
-      #settingsBtn:hover, #emojiBtn:hover, #settingsAvatar:hover { transform: none; }
-      #regenName:hover { background: transparent; color: var(--c-faint); }
-      .settings-row-toggle:hover { background: transparent; }
-    }
+    html:not([data-pointer="mouse"]) :is(#settingsBtn, #emojiBtn, #settingsAvatar):hover { transform: none; }
+    html:not([data-pointer="mouse"]) #regenName:hover { background: transparent; color: var(--c-faint); }
+    html:not([data-pointer="mouse"]) .settings-row-toggle:hover { background: transparent; }
 
     /* Admin bot testing controls, shown as a "Testing" group inside the Settings
        modal. The whole group stays display:none unless unlockAdmin() finds an
@@ -2223,13 +2376,13 @@
     html[data-theme="light"] #wpmStatCap { color: var(--l-soft); }
 
 
-    /* Auto-continue toggle, light theme. */
+    /* Auto-join toggle, light theme. */
     html[data-theme="light"] .sidebar-top { background: transparent; }
-    html[data-theme="light"] .auto-continue {
+    html[data-theme="light"] .auto-join {
       background: var(--l-shell); color: var(--l-soft); border-bottom-color: var(--l-line);
     }
-    html[data-theme="light"] .auto-continue:hover:not(:disabled) { background: var(--l-inset); color: var(--l-ink); }
-    html[data-theme="light"] .auto-continue[aria-checked="true"] { color: var(--l-ink); }
+    html[data-theme="light"] .auto-join:hover:not(:disabled) { background: var(--l-inset); color: var(--l-ink); }
+    html[data-theme="light"] .auto-join[aria-checked="true"] { color: var(--l-ink); }
 
 
     /* Sidebar collapse controls, light theme. */
@@ -2451,7 +2604,7 @@
        and roster, never as detail). Blur strength is --chrome-frost, the raw
        Frost slider (0..1) - the one "how glassy" knob - unlike --panel-frost it
        isn't zeroed by a solid panel. Join/Send/inputs keep their own fills.
-       The sidebar's opaque sub-surfaces (the Auto-continue row, the chat
+       The sidebar's opaque sub-surfaces (the Auto-join row, the chat
        .panel) go clear so the glass shows through them too. No
        image set = nothing here applies, the solid chrome is unchanged. */
     html[data-wall="1"] header,
@@ -2463,7 +2616,7 @@
     html[data-wall="1"] header { background: var(--head-fill); border-bottom-color: var(--head-line); }
     html[data-wall="1"] .sidebar { background: rgba(var(--k-glass), .84); border-left-color: rgba(255, 255, 255, .10); border-top-color: rgba(255, 255, 255, .10); }
     html[data-wall="1"] .sidebar-top,
-    html[data-wall="1"] .auto-continue:not(:hover) { background: transparent; }
+    html[data-wall="1"] .auto-join:not(:hover) { background: transparent; }
     html[data-wall="1"] .panel { background: transparent; }
     html[data-wall="1"][data-theme="light"] { --head-line: rgba(0, 0, 0, .14); }
     html[data-wall="1"][data-theme="light"] .sidebar { border-left-color: rgba(0, 0, 0, .14); border-top-color: rgba(0, 0, 0, .14); }
@@ -2502,7 +2655,7 @@
          and the divider): average WPM at the left edge, in line with the
          sidebar's text, and avatar/name/gear at the right. */
       html:not([data-sidebar="collapsed"]) header { padding-right: 16px; }
-      html:not([data-sidebar="collapsed"]) #identityBox { width: 287px; flex: none; }
+      html:not([data-sidebar="collapsed"]) #identityBox { width: 287px; flex: none; justify-content: flex-end; }
       html:not([data-sidebar="collapsed"]) #wpmStat { margin-right: auto; }
       html:not([data-sidebar="collapsed"]) #usernameDisplay { max-width: 116px; }
       html[data-wall="1"]:not([data-sidebar="collapsed"]) header::before {
@@ -2606,16 +2759,14 @@
          here are gone: the count is the sidebar's "Racers 3 / 5" row, and the
          room id was only ever dev/QA visibility. -->
     <div id="identityBox">
-      <!-- Personal-best-of-the-moment: the rolling average of your last 10
-           finished races, sat immediately left of your avatar. The proudest
-           number in the app, so it gets the boldest treatment; a floating +/-
-           badge and a colour pulse fire whenever a fresh result moves it. -->
-      <div id="wpmStat" data-empty="1" aria-live="polite"
-           title="Your average WPM over your last 10 finished races">
+      <!-- Today's average WPM, immediately left of your avatar. A floating +/-
+           badge and a colour pulse fire whenever a fresh result moves it.
+           Clicking it opens the calendar (#wpmCal). -->
+      <button id="wpmStat" type="button" data-empty="1" aria-haspopup="dialog">
         <span id="wpmStatValue">–</span>
-        <span id="wpmStatCap"><span>avg</span><span>wpm</span></span>
+        <span id="wpmStatCap"><span>wpm</span><span>today</span></span>
         <span id="wpmStatDelta" aria-hidden="true"></span>
-      </div>
+      </button>
       <div id="emojiBox">
         <button id="emojiBtn" type="button" title="Choose your racer avatar">🚀</button>
         <div id="emojiPicker"></div>
@@ -2651,6 +2802,13 @@
                     </svg>
                   </button>
                 </div>
+              </div>
+              <div class="settings-row settings-row-toggle" data-switch="noSaveToggle">
+                <div class="settings-text">
+                  <div class="settings-label">Don't save my scores</div>
+                  <div class="settings-hint">Just chill: races won't count toward your daily average, and it's hidden from the header.</div>
+                </div>
+                <button id="noSaveToggle" class="switch" type="button" role="switch" aria-label="Don't save my scores"></button>
               </div>
             </div>
 
@@ -3023,7 +3181,7 @@
     </section>
 
     <!-- Right: sidebar. On desktop it's one column, top-down:
-         Auto-continue, the roster (racers then spectators), and chat
+         Auto-join, the roster (racers then spectators), and chat
          filling whatever height is left - both roster and chat always visible.
          The compact bottom sheet keeps that stacked shape while it has the
          height for it. Only when the sheet is genuinely SHORT (high browser
@@ -3046,15 +3204,15 @@
             <path d="M18 6 6 18M6 6l12 12"/>
           </svg>
         </button>
-        <!-- Auto-continue: keep me in for back-to-back races instead of dropping
+        <!-- Auto-join: keep me in for back-to-back races instead of dropping
              back to spectating when each one ends. A per-player preference
              (localStorage, re-sent to the server on every join and toggle), OFF
              by default so a casual racer is never swept into the next race
              without opting back in. A
              real switch (role=switch/aria-checked) so it reads as a toggle, not a
              one-shot button. -->
-        <button id="autoContinueBtn" class="auto-continue" type="button" role="switch"
-                aria-checked="false" aria-label="Auto-continue racing" disabled
+        <button id="autoJoinBtn" class="auto-join" type="button" role="switch"
+                aria-checked="false" aria-label="Auto-join racing" disabled
                 title="Automatically join the next race instead of dropping to spectating when a race ends">
           <svg class="ac-icon" viewBox="0 0 24 24" width="15" height="15" fill="none"
                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -3063,7 +3221,7 @@
             <polyline points="7 23 3 19 7 15"/>
             <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
           </svg>
-          <span class="ac-label">Auto-continue</span>
+          <span class="ac-label">Auto-join</span>
           <span class="switch" aria-hidden="true"></span>
         </button>
         <!-- Short-sheet only: an icon button at the right of this
@@ -3141,6 +3299,32 @@
        sheet. Sits in the body's normal flex flow rather than being
        position:fixed, so it rides above the on-screen keyboard along with the
        rest of the shell (see --kb-inset) instead of hiding under it. -->
+  <!-- Daily and monthly WPM averages, opened from the header's WPM chip. -->
+  <dialog id="wpmCal" aria-label="Your average WPM by day" tabindex="-1" autofocus>
+    <div class="cal-head">
+      <button id="calTitle" type="button" title="Show the whole year">
+        <span id="calTitleText" aria-live="polite"></span>
+        <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>
+      </button>
+      <button id="calToday" type="button">Today</button>
+      <button id="calPrev" class="cal-step" type="button">
+        <svg viewBox="0 0 12 12" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5"/></svg>
+      </button>
+      <button id="calNext" class="cal-step" type="button">
+        <svg viewBox="0 0 12 12" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5 8 6 4.5 9.5"/></svg>
+      </button>
+      <button id="calClose" type="button" aria-label="Close" title="Close">✕</button>
+    </div>
+    <div id="calBody">
+      <div id="calWeek" class="cal-week"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+      <div id="calGrid" class="cal-grid"></div>
+    </div>
+    <div class="cal-foot">
+      <span id="calSummary"></span>
+      <span id="calLegend">slower <i></i> faster</span>
+    </div>
+  </dialog>
+  <div id="tooltip" popover="manual" aria-hidden="true"></div>
   <div id="mobileBar">
     <!-- #joinBtn is relocated here on compact layouts. -->
     <button id="lobbyToggle" type="button" aria-label="Open lobby and chat" aria-expanded="false">
@@ -3274,7 +3458,7 @@
     let soundVolume = parseInt(localStorage.getItem(SOUND_VOLUME_KEY), 10);
     if (!Number.isFinite(soundVolume) || soundVolume < 0 || soundVolume > 100) soundVolume = 100;
 
-    // Auto-continue: when on, the server keeps me in every race back-to-back
+    // Auto-join: when on, the server keeps me in every race back-to-back
     // instead of dropping me to spectating when one ends (see RaceRoom's
     // demoteFinishedRacers / autoRaceSessions). OFF by default - finishing a
     // race returns you to spectating and you re-opt-in, so a casual player is
@@ -3283,8 +3467,9 @@
     // server as a join option on every (re)connect AND live via the
     // "setAutoRace" message whenever toggled. Declared up here so the join
     // paths below can read it; the toggle UI is wired further down.
-    const AUTO_CONTINUE_KEY = "typingRace.autoContinue";
-    let autoContinue = localStorage.getItem(AUTO_CONTINUE_KEY) === "1";
+    // Keeps the setting's old name, so nobody's saved choice is lost.
+    const AUTO_JOIN_KEY = "typingRace.autoContinue";
+    let autoJoin = localStorage.getItem(AUTO_JOIN_KEY) === "1";
 
     // The white noise every click is carved out of, and which the keep-alive
     // below also runs on. Declared up here, above every consumer, rather than
@@ -3816,7 +4001,7 @@
     const readoutBottom = document.getElementById("readoutBottom");
     const wpmToggle   = document.getElementById("wpmToggle");
     const warmupToggle = document.getElementById("warmupToggle");
-    const autoContinueBtn = document.getElementById("autoContinueBtn");
+    const autoJoinBtn = document.getElementById("autoJoinBtn");
     const raceTimer   = document.getElementById("raceTimer");
     const statusSlot  = document.getElementById("statusSlot");
     const leaderboard = document.getElementById("leaderboard");
@@ -3851,51 +4036,263 @@
     const wpmStatValue = document.getElementById("wpmStatValue");
     const wpmStatDelta = document.getElementById("wpmStatDelta");
 
-    // --- Rolling last-10 average WPM ---------------------------------------
-    // Purely client-side: the server owns per-race stats, but "how am I doing
-    // lately" is a personal, cross-session number, so it lives in localStorage
-    // keyed to this browser rather than in the synced room state. We only ever
-    // average the most recent WPM_WINDOW finished races.
-    const WPM_HISTORY_KEY = "typingRace.wpmHistory";
-    const WPM_WINDOW = 10;
-    let wpmHistory = loadWpmHistory();
-    // The average currently painted, so a fresh result knows which way - and by
-    // how much - the number moved. null until the first paint.
-    let shownWpmAvg = null;
+    const wpmCal       = document.getElementById("wpmCal");
+    const calTitle     = document.getElementById("calTitle");
+    const calTitleText = document.getElementById("calTitleText");
+    const calToday     = document.getElementById("calToday");
+    const calPrev      = document.getElementById("calPrev");
+    const calNext      = document.getElementById("calNext");
+    const calBody      = document.getElementById("calBody");
+    const calWeek      = document.getElementById("calWeek");
+    const calGrid      = document.getElementById("calGrid");
+    const calSummary   = document.getElementById("calSummary");
+    const calLegend    = document.getElementById("calLegend");
+
+    // --- Daily average WPM ---------------------------------------------------
+    // Purely client-side: the server owns per-race stats, but "how am I doing"
+    // is a personal number across visits, so it lives in this browser's
+    // localStorage. One entry per day with a finished race, oldest first:
+    // { day: "2026-12-27", races, sum }. Days follow the player's own clock.
+    const WPM_DAYS_KEY = "typingRace.wpmDays";
+    let wpmDays = loadWpmDays();
+    // "Don't save my scores" (Settings, off by default). Also hides the
+    // chip, and with it the way into the calendar.
+    const NO_SAVE_KEY = "typingRace.noSave";
+    const noSaveToggle = document.getElementById("noSaveToggle");
+    let noSave = localStorage.getItem(NO_SAVE_KEY) === "1";
+    // What the chip currently shows, so a fresh result knows which way, and by
+    // how much, the number moved. null = no races that day.
+    let shownWpmAvg = null, shownWpmDay = "";
     let wpmPulseTimer = 0, wpmDeltaTimer = 0;
 
-    function loadWpmHistory() {
+    function loadWpmDays() {
       try {
-        const raw = JSON.parse(localStorage.getItem(WPM_HISTORY_KEY));
+        const raw = JSON.parse(localStorage.getItem(WPM_DAYS_KEY));
         if (!Array.isArray(raw)) return [];
-        // Finite non-negative integers only, capped at the window, so a
-        // corrupted or oversized store can't poison the average or grow.
-        return raw.filter((n) => Number.isFinite(n) && n >= 0)
-                  .map((n) => Math.round(n))
-                  .slice(-WPM_WINDOW);
+        // Skip anything malformed, so a corrupted store can't break the chip.
+        return raw.filter((d) => d && /^\d{4}-\d\d-\d\d$/.test(d.day) &&
+          Number.isInteger(d.races) && d.races > 0 && Number.isFinite(d.sum) && d.sum >= 0);
       } catch (_) { return []; }
     }
 
-    function averageWpm(list) {
-      if (!list.length) return null;
-      return Math.round(list.reduce((a, b) => a + b, 0) / list.length);
+    function dayKey(date) {
+      const two = (n) => String(n).padStart(2, "0");
+      return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
     }
 
-    // Paint the chip from wpmHistory. `animate` fires the pop + floating +/-
-    // delta; only recordWpmResult (a genuinely new result) passes true.
-    function renderWpmStat(animate) {
-      const avg = averageWpm(wpmHistory);
-      wpmStat.dataset.empty = avg === null ? "1" : "0";
-      wpmStatValue.textContent = avg === null ? "–" : avg;
-      wpmStat.title = avg === null
-        ? "Your average WPM over your last 10 finished races"
-        : `Your average WPM over your last ${wpmHistory.length} finished race` +
-          (wpmHistory.length === 1 ? "" : "s") + ` (up to ${WPM_WINDOW})`;
+    // One decimal: late in a long day a good race moves the average by less
+    // than 1, and that should still be visible.
+    function dayAverage(entry) {
+      return Math.round(entry.sum / entry.races * 10) / 10;
+    }
 
-      if (animate && avg !== null && shownWpmAvg !== null && avg !== shownWpmAvg) {
+    // --- WPM calendar --------------------------------------------------------
+    // Shows one month of days, or one year of months. Months are counted from
+    // year 0 (year * 12 + month), so stepping over New Year is just +1 / -1.
+    let calMode = "month";
+    let calMonth = 0;
+
+    const monthOfDay = (day) => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1;
+    const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+    const monthName = (month, options) =>
+      new Date(Math.floor(month / 12), month % 12, 1).toLocaleDateString("en-GB", options);
+
+    // Adds days up by race, not by day: 20 races count for more than 2.
+    function sumDays(days) {
+      return days.reduce((t, d) => ({ races: t.races + d.races, sum: t.sum + d.sum }), { races: 0, sum: 0 });
+    }
+
+    // How strongly to tint an average, against all the others. A spread under
+    // 10 WPM counts as 10, so near-identical days don't look far apart.
+    function heatScale(entries) {
+      const all = entries.map(dayAverage);
+      const low = Math.min(...all), high = Math.max(...all);
+      const spread = Math.max(high - low, 10);
+      return (avg) => `${Math.round((0.5 + (avg - (low + high) / 2) / spread) * 55)}%`;
+    }
+
+    function calCell(tag, label, entry, heat, name) {
+      const cell = document.createElement(tag);
+      cell.className = "cal-cell";
+      const add = (cls, text) => {
+        const span = cell.appendChild(document.createElement("span"));
+        span.className = cls;
+        span.textContent = text;
+      };
+      add("cal-date", label);
+      if (entry) {
+        const avg = dayAverage(entry);
+        cell.dataset.raced = "1";
+        cell.style.setProperty("--heat", heat(avg));
+        add("cal-avg", avg.toFixed(1));
+        add("cal-races", plural(entry.races, "race"));
+        cell.title = `${name}\n${avg.toFixed(1)} WPM over ${plural(entry.races, "race")}`;
+      }
+      return cell;
+    }
+
+    function renderCalendar() {
+      const today = dayKey(new Date());
+      const nowMonth = monthOfDay(today);
+      const first = Math.min(nowMonth, ...wpmDays.map((d) => monthOfDay(d.day)));
+      const year = Math.floor(calMonth / 12);
+      const yearMode = calMode === "year";
+      const cells = [];
+      let shown;
+
+      if (yearMode) {
+        const months = new Map(); // month -> its days
+        for (const d of wpmDays) {
+          const m = monthOfDay(d.day);
+          if (!months.has(m)) months.set(m, []);
+          months.get(m).push(d);
+        }
+        const heat = heatScale([...months.values()].map(sumDays));
+        for (let m = year * 12; m < year * 12 + 12; m++) {
+          const days = months.get(m);
+          const cell = calCell("button", monthName(m, { month: "short" }), days && sumDays(days), heat,
+            monthName(m, { month: "long", year: "numeric" }));
+          cell.type = "button";
+          cell.dataset.month = m;
+          cell.disabled = !days && m !== nowMonth;
+          if (m === nowMonth) cell.dataset.now = "1";
+          cells.push(cell);
+        }
+        shown = wpmDays.filter((d) => Math.floor(monthOfDay(d.day) / 12) === year);
+      } else {
+        const heat = heatScale(wpmDays);
+        shown = wpmDays.filter((d) => monthOfDay(d.day) === calMonth);
+        const byDay = new Map(shown.map((d) => [d.day, d]));
+        const count = new Date(year, calMonth % 12 + 1, 0).getDate();
+        for (let n = 1; n <= count; n++) {
+          const date = new Date(year, calMonth % 12, n);
+          const day = dayKey(date);
+          const cell = calCell("div", n, byDay.get(day), heat,
+            date.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }));
+          if (n === 1) cell.style.gridColumnStart = (date.getDay() + 6) % 7 + 1; // weeks start on Monday
+          if (day === today) cell.dataset.now = "1";
+          cells.push(cell);
+        }
+      }
+
+      calGrid.dataset.mode = calMode;
+      calGrid.replaceChildren(...cells);
+      calWeek.style.display = yearMode ? "none" : "";
+      calTitleText.textContent = yearMode ? year : monthName(calMonth, { month: "long", year: "numeric" });
+      calTitle.disabled = yearMode;
+
+      const at = yearMode ? year : calMonth;
+      const from = yearMode ? Math.floor(first / 12) : first;
+      const to = yearMode ? Math.floor(nowMonth / 12) : nowMonth;
+      calPrev.disabled = at <= from;
+      calNext.disabled = at >= to;
+      calPrev.title = yearMode ? "Previous year" : "Previous month";
+      calNext.title = yearMode ? "Next year" : "Next month";
+      calPrev.setAttribute("aria-label", calPrev.title);
+      calNext.setAttribute("aria-label", calNext.title);
+      calToday.style.visibility = at === to ? "hidden" : "";
+
+      if (shown.length) {
+        const total = sumDays(shown);
+        const average = document.createElement("b");
+        average.textContent = `${dayAverage(total).toFixed(1)} WPM`;
+        calSummary.replaceChildren(average,
+          ` average, ${plural(total.races, "race")} on ${plural(shown.length, "day")}`);
+      } else {
+        calSummary.textContent = wpmDays.length
+          ? `No races this ${calMode}`
+          : "Finish a race and it will show up here.";
+      }
+      calLegend.hidden = !shown.length;
+    }
+
+    // Switch between days and months with a short zoom, out of or into `cell`.
+    function zoomCalendar(mode, month) {
+      const from = calMonth;
+      calMode = mode;
+      calMonth = month;
+      const picked = mode === "month" && calGrid.querySelector(`[data-month="${month}"]`);
+      const origin = (cell) => {
+        calBody.style.transformOrigin = cell
+          ? `${cell.offsetLeft + cell.offsetWidth / 2 - calBody.offsetLeft}px ${cell.offsetTop + cell.offsetHeight / 2 - calBody.offsetTop}px`
+          : "";
+      };
+      if (picked) origin(picked);
+      renderCalendar();
+      if (mode === "year") {
+        const cell = calGrid.querySelector(`[data-month="${from}"]`);
+        origin(cell);
+        (cell.disabled ? wpmCal : cell).focus();
+      } else {
+        calTitle.focus();
+      }
+      calBody.removeAttribute("data-zoom");
+      void calBody.offsetWidth; // restart the animation
+      calBody.dataset.zoom = mode === "year" ? "out" : "in";
+    }
+
+    function stepCalendar(direction) {
+      const button = direction < 0 ? calPrev : calNext;
+      if (button.disabled) return;
+      calMonth += direction * (calMode === "year" ? 12 : 1);
+      renderCalendar();
+      if (button.disabled && document.activeElement === button) wpmCal.focus();
+    }
+
+    wpmStat.onclick = () => {
+      calMode = "month";
+      calMonth = monthOfDay(dayKey(new Date()));
+      calBody.removeAttribute("data-zoom");
+      renderCalendar();
+      wpmCal.showModal();
+    };
+    calTitle.onclick = () => zoomCalendar("year", calMonth);
+    calGrid.onclick = (e) => {
+      const cell = e.target.closest("button[data-month]");
+      if (cell) zoomCalendar("month", Number(cell.dataset.month));
+    };
+    calToday.onclick = () => {
+      calMonth = monthOfDay(dayKey(new Date()));
+      renderCalendar();
+      wpmCal.focus(); // the button just hid itself
+    };
+    calPrev.onclick = () => stepCalendar(-1);
+    calNext.onclick = () => stepCalendar(1);
+    document.getElementById("calClose").onclick = () => wpmCal.close();
+    // A press on the backdrop lands on the dialog itself, but outside its box.
+    wpmCal.addEventListener("pointerdown", (e) => {
+      const box = wpmCal.getBoundingClientRect();
+      if (e.target === wpmCal && (e.clientX < box.left || e.clientX > box.right ||
+          e.clientY < box.top || e.clientY > box.bottom)) wpmCal.close();
+    });
+    wpmCal.addEventListener("keydown", (e) => {
+      e.stopPropagation(); // the page's own shortcuts (chat, Escape) stand down
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      if (e.key === "ArrowLeft") stepCalendar(-1);
+      if (e.key === "ArrowRight") stepCalendar(1);
+    });
+
+    // Paint the chip (and the calendar, if open) from wpmDays. `animate` fires
+    // the pop + floating +/- delta; only recordWpmResult (a genuinely new result) passes true.
+    function renderWpmStat(animate) {
+      const today = dayKey(new Date());
+      const entry = wpmDays.find((d) => d.day === today);
+      const avg = entry ? dayAverage(entry) : null;
+      wpmStat.dataset.empty = avg === null ? "1" : "0";
+      wpmStatValue.textContent = avg === null ? "–" : avg.toFixed(1);
+      const summary = avg === null
+        ? "No finished races today"
+        : `Today's average: ${avg.toFixed(1)} WPM over ${entry.races} race${entry.races === 1 ? "" : "s"}`;
+      wpmStat.hidden = noSave;
+      noSaveToggle.dataset.on = noSave ? "1" : "0";
+      noSaveToggle.setAttribute("aria-checked", String(noSave));
+      wpmStat.title = summary + "\nClick for your calendar";
+      wpmStat.setAttribute("aria-label", wpmStat.title);
+
+      if (animate && shownWpmDay === today && avg !== null && shownWpmAvg !== null && avg !== shownWpmAvg) {
         const delta = avg - shownWpmAvg;
         const dir = delta > 0 ? "up" : "down";
-        wpmStatDelta.textContent = (delta > 0 ? "+" : "−") + Math.abs(delta);
+        wpmStatDelta.textContent = (delta > 0 ? "+" : "−") + Math.abs(delta).toFixed(1);
         wpmStatDelta.dataset.dir = dir;
         // Restart the animations: clear the trigger attrs, force a reflow, then
         // re-set them, so a second change in quick succession replays instead
@@ -3914,17 +4311,45 @@
         wpmDeltaTimer = setTimeout(() => wpmStatDelta.removeAttribute("data-anim"), 1750);
       }
       shownWpmAvg = avg;
+      shownWpmDay = today;
+      if (wpmCal.open) renderCalendar();
     }
 
     // Called once per finished race I actually completed (see render's phase
-    // edge). Pushes my final WPM, trims to the window, persists, repaints.
+    // edge). Adds it to today's entry, saves, repaints.
     function recordWpmResult(wpm) {
-      if (!Number.isFinite(wpm) || wpm < 0) return;
-      wpmHistory.push(Math.round(wpm));
-      if (wpmHistory.length > WPM_WINDOW) wpmHistory = wpmHistory.slice(-WPM_WINDOW);
-      try { localStorage.setItem(WPM_HISTORY_KEY, JSON.stringify(wpmHistory)); } catch (_) {}
+      if (noSave || !Number.isFinite(wpm) || wpm < 0) return;
+      wpmDays = loadWpmDays(); // another tab may have added races meanwhile
+      const today = dayKey(new Date());
+      let entry = wpmDays.find((d) => d.day === today);
+      if (!entry) {
+        entry = { day: today, races: 0, sum: 0 };
+        wpmDays.push(entry);
+        wpmDays.sort((a, b) => (a.day < b.day ? -1 : 1));
+      }
+      entry.races += 1;
+      entry.sum += wpm;
+      try { localStorage.setItem(WPM_DAYS_KEY, JSON.stringify(wpmDays)); } catch (_) {}
       renderWpmStat(true);
     }
+
+    noSaveToggle.onclick = () => {
+      noSave = !noSave;
+      localStorage.setItem(NO_SAVE_KEY, noSave ? "1" : "0");
+      renderWpmStat(false);
+    };
+
+    // Races finished, or saving switched, in another tab.
+    window.addEventListener("storage", (e) => {
+      if (e.key !== WPM_DAYS_KEY && e.key !== NO_SAVE_KEY && e.key !== null) return;
+      wpmDays = loadWpmDays();
+      noSave = localStorage.getItem(NO_SAVE_KEY) === "1";
+      renderWpmStat(false);
+    });
+    // A page left open past midnight starts the new day by itself.
+    setInterval(() => {
+      if (dayKey(new Date()) !== shownWpmDay) renderWpmStat(false);
+    }, 30000);
 
     renderWpmStat(false);
     const settingsBtn   = document.getElementById("settingsBtn");
@@ -4025,10 +4450,76 @@
       const kind = e.pointerType === "mouse" ? "mouse" : "touch";
       if (kind === pointerKind) return;
       pointerKind = kind;
+      document.documentElement.dataset.pointer = kind; // for the hover styles
       if (room) render(room.state); else refreshTapHint();
     }
     window.addEventListener("pointerdown", notePointer, { capture: true, passive: true });
     window.addEventListener("pointermove", notePointer, { capture: true, passive: true });
+
+    // --- Tooltips ------------------------------------------------------------
+    // Anything with a title gets the site's own tooltip instead of the browser's:
+    // just set title as usual. A line break makes a smaller second line. While
+    // the mouse is on an element its title is taken off, which is what keeps the
+    // browser from showing its own, and put back afterwards.
+    const tooltip = document.getElementById("tooltip");
+    const TOOLTIP_DELAY_MS = 400;
+    let tipTarget = null, tipText = "", tipTimer = 0;
+    let tipHiddenAt = 0; // moving on to a neighbour shows its tooltip right away
+
+    function takeTitle() {
+      if (!tipTarget || !tipTarget.title) return;
+      tipText = tipTarget.title;
+      tipTarget.removeAttribute("title");
+      if (tooltip.matches(":popover-open")) showTooltip();
+    }
+    const titleObserver = new MutationObserver(takeTitle); // title set while hovered
+
+    function showTooltip() {
+      if (!tipTarget || !tipTarget.isConnected) return;
+      tooltip.replaceChildren(...tipText.split("\n").map((line) => {
+        const span = document.createElement("span");
+        span.textContent = line;
+        return span;
+      }));
+      if (!tooltip.matches(":popover-open")) tooltip.showPopover();
+      // Centered above the element, or below it if there's no room on top.
+      const box = tipTarget.getBoundingClientRect();
+      const left = box.left + box.width / 2 - tooltip.offsetWidth / 2;
+      const top = box.top - tooltip.offsetHeight - 8;
+      tooltip.style.left = Math.max(8, Math.min(left, innerWidth - tooltip.offsetWidth - 8)) + "px";
+      tooltip.style.top = (top < 8 ? box.bottom + 8 : top) + "px";
+    }
+
+    function hideTooltip() {
+      clearTimeout(tipTimer);
+      if (!tooltip.matches(":popover-open")) return;
+      tooltip.hidePopover();
+      tipHiddenAt = Date.now();
+    }
+
+    function setTooltipTarget(el) {
+      hideTooltip();
+      titleObserver.disconnect();
+      if (tipTarget && !tipTarget.title) tipTarget.title = tipText;
+      tipTarget = el;
+      if (!el) return;
+      takeTitle();
+      titleObserver.observe(el, { attributes: true, attributeFilter: ["title"] });
+      tipTimer = setTimeout(showTooltip, Date.now() - tipHiddenAt < 200 ? 0 : TOOLTIP_DELAY_MS);
+    }
+
+    if (tooltip.showPopover) { // older browsers keep the default tooltips
+      document.addEventListener("pointerover", (e) => {
+        const el = e.pointerType === "mouse" ? e.target.closest("[title]") : null;
+        const inside = tipTarget && tipTarget.contains(e.target);
+        if (inside && !(el && tipTarget.contains(el))) return; // still on the same one
+        if (el || tipTarget) setTooltipTarget(el);
+      });
+      document.documentElement.addEventListener("pointerleave", () => setTooltipTarget(null));
+      for (const type of ["pointerdown", "keydown", "wheel"]) {
+        window.addEventListener(type, hideTooltip, { capture: true, passive: true });
+      }
+    }
 
     // "May I type right now" and "is the box waiting for the race to start",
     // both written by render() from the room's actual phase. On desktop these
@@ -5200,7 +5691,7 @@
       sessionStorage.setItem(RECONNECT_TOKEN_KEY, room.reconnectionToken);
       connected = true;
       joinBtn.disabled = false;
-      autoContinueBtn.disabled = false;
+      autoJoinBtn.disabled = false;
 
       // A restarted server counts quoteIds from the start again, so the new
       // room's could match the old one's and skip render()'s "new race" reset,
@@ -5235,21 +5726,21 @@
       room.onDrop(() => {
         connected = false;
         joinBtn.disabled = true;
-        autoContinueBtn.disabled = true;
+        autoJoinBtn.disabled = true;
         setConnectionStatus("reconnecting");
       });
 
       room.onReconnect(() => {
         connected = true;
         joinBtn.disabled = false;
-        autoContinueBtn.disabled = false;
+        autoJoinBtn.disabled = false;
         setConnectionStatus("reconnected");
       });
 
       room.onLeave(() => {
         connected = false;
         joinBtn.disabled = true;
-        autoContinueBtn.disabled = true;
+        autoJoinBtn.disabled = true;
         // The SDK gave up its own reconnect (the server-side session is gone),
         // but we DON'T dead-end the user on a "reload to rejoin": recover
         // automatically with a fresh join so the site becomes usable again on
@@ -5264,7 +5755,7 @@
 
     async function connect() {
       setConnectionStatus("connecting");
-      const opts = { name: myName, clientId: myClientId, emoji: myEmoji || undefined, autoRace: autoContinue };
+      const opts = { name: myName, clientId: myClientId, emoji: myEmoji || undefined, autoRace: autoJoin };
       try {
         const savedToken = sessionStorage.getItem(RECONNECT_TOKEN_KEY);
         let initialRoom = null;
@@ -5603,7 +6094,7 @@
         cueGo();
       }
       // Log my result the instant a race I completed ends, feeding the header's
-      // rolling last-10 average. `me.finished` gates out a DNF (bailed, kicked
+      // daily average. `me.finished` gates out a DNF (bailed, kicked
       // or timed out) - the average is "races I actually finished". Edge-
       // triggered off lastPhase so it fires once, and `lastPhase !== null`
       // skips the first patch after a (re)connect landing on a finished screen.
@@ -5828,6 +6319,9 @@
       // the quote is (re)rendered so the char spans exist to measure against.
       renderGhostCarets(state);
 
+      // Your race starting closes the WPM calendar, which would cover the text.
+      if (iCanType && !raceInputWasLive && wpmCal.open) wpmCal.close();
+
       // Don't yank focus away from the settings panel, the emoji picker (its
       // search box) or the header name while any of them is being used.
       // render() runs on EVERY state patch - several a second during a race -
@@ -5879,7 +6373,7 @@
       // the next one can. (room.onLeave disables it too; a state patch arriving
       // around one mustn't re-enable a button that leads nowhere.)
       joinBtn.disabled = !connected;
-      autoContinueBtn.disabled = !connected;
+      autoJoinBtn.disabled = !connected;
 
       // Re-fit the roster's density (see syncSidebarDensity) so the chat keeps
       // its floor when the sidebar is crowded. Guarded on the headcounts that
@@ -6882,7 +7376,8 @@
     // run - so a single Escape never both closes a popover AND drops the race.
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape" || !room) return;
-      if (emojiPicker.dataset.open === "1" || settingsPanel.dataset.open === "1" || sheetOpen) return;
+      if (emojiPicker.dataset.open === "1" || settingsPanel.dataset.open === "1" ||
+          wpmCal.open || sheetOpen) return;
       if (usernameBox.dataset.editing === "1") return; // Escape cancels the rename
       if (joinBtn.dataset.racing !== "1") return; // not opted in - nothing to leave
       e.preventDefault();
@@ -8298,15 +8793,20 @@
       if (!group.recent) {
         group.emojis.split(/\s+/).filter(Boolean).forEach((emoji) => grid.appendChild(makeEmojiCell(emoji)));
       }
-      // The recent group's grid is (re)filled each time the picker opens.
+      // The recent group's grid is filled by refreshRecentGroup.
     });
 
     // Refill the "Recently Used" grid from localStorage. Shows a hint when
-    // empty so the section never looks broken on a first visit.
+    // empty so the section never looks broken on a first visit. Skipped when
+    // nothing changed: a rebuild shifts, and so re-lays-out, every group below.
+    let shownRecents = null;
     function refreshRecentGroup() {
+      const recents = loadRecentEmojis();
+      const signature = recents.join(" ");
+      if (signature === shownRecents) return;
+      shownRecents = signature;
       const grid = groupEls[0].querySelector(".emoji-group-grid");
       grid.innerHTML = "";
-      const recents = loadRecentEmojis();
       if (recents.length === 0) {
         const empty = document.createElement("div");
         empty.className = "emoji-empty";
@@ -8398,20 +8898,22 @@
 
     function updateGridSelection() {
       emojiScroll.querySelectorAll(".emoji-cell").forEach((btn) => {
-        btn.dataset.selected = btn.textContent === myEmoji ? "1" : "0";
+        const selected = btn.textContent === myEmoji ? "1" : "0";
+        if (btn.dataset.selected !== selected) btn.dataset.selected = selected;
       });
     }
 
-    function openEmojiPicker() {
-      // A real open both pays and "spends" the glyph-cache warm-up: once the
-      // cells have painted for real there's nothing left to pre-warm, and we
-      // must not let the idle warm-up (below) hide an open picker.
-      emojiGlyphsWarmed = true;
-      // Always opens on the browse view, never on the last search's leftovers.
-      emojiSearch.value = "";
-      applyEmojiSearch();
+    // Always opens on the browse view, never on the last search's leftovers.
+    function prepareEmojiPicker() {
+      clearEmojiSearch();
       refreshRecentGroup();
       updateGridSelection();
+    }
+
+    function openEmojiPicker() {
+      prepareEmojiPicker();
+      emojiPicker.dataset.warm = "1"; // opened before the idle warm-up ran
+      emojiPicker.inert = false;
       emojiPicker.dataset.open = "1";
       refreshRaceChrome(); // keep the header out while its popover is open
       emojiScroll.scrollTop = 0;
@@ -8429,6 +8931,7 @@
 
     function closeEmojiPicker() {
       emojiPicker.dataset.open = "0";
+      emojiPicker.inert = true;
       refreshRaceChrome(); // may re-hide the header now the popover is gone
     }
 
@@ -8460,31 +8963,18 @@
       if (e.key === "Escape") closeEmojiPicker();
     });
 
-    // Warm the color-emoji glyph cache once, shortly after load and off the
-    // critical path. The picker's ~1000 cells are built up-front but never
-    // painted while it's display:none, so the FIRST open would otherwise have
-    // to rasterize every glyph at once - that's the visible lag (later opens
-    // are fast because the browser's glyph cache is warm). Painting the whole
-    // picker once at opacity:0 - which still rasterizes, unlike display:none or
-    // visibility:hidden - pays that cost invisibly ahead of time.
-    let emojiGlyphsWarmed = false;
-    function warmEmojiGlyphs() {
-      // Skip if a real open already warmed things (or is on screen right now):
-      // toggling data-open here would otherwise flash the picker away.
-      if (emojiGlyphsWarmed || emojiPicker.dataset.open === "1") return;
-      emojiGlyphsWarmed = true;
-      emojiPicker.style.opacity = "0";
-      emojiPicker.style.pointerEvents = "none";
-      emojiPicker.dataset.open = "1";
-      // One frame to lay out + paint the glyphs, then undo the temporary state.
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        emojiPicker.dataset.open = "0";
-        emojiPicker.style.opacity = "";
-        emojiPicker.style.pointerEvents = "";
-      }));
+    // Lay out and paint the picker ahead of time. Its 1000+ emoji are slow to
+    // lay out and draw, and doing that on click is what made it slow to open.
+    // From here on it stays rendered while closed (see #emojiPicker[data-warm]).
+    // Runs once the page is idle, so it doesn't slow down loading.
+    function warmEmojiPicker() {
+      if (emojiPicker.dataset.warm === "1") return; // already opened by hand
+      prepareEmojiPicker();
+      emojiPicker.inert = true;
+      emojiPicker.dataset.warm = "1";
     }
-    if (window.requestIdleCallback) requestIdleCallback(warmEmojiGlyphs, { timeout: 2000 });
-    else setTimeout(warmEmojiGlyphs, 300);
+    if (window.requestIdleCallback) requestIdleCallback(warmEmojiPicker, { timeout: 2000 });
+    else setTimeout(warmEmojiPicker, 300);
 
     // --- Settings panel (gear icon) -------------------------------------------
     // Holds the username field and the "show racers on text" toggle. Opened
@@ -8670,21 +9160,21 @@
       if (room) render(room.state); // reflect immediately (enable/disable the box)
     };
 
-    // Auto-continue toggle (see AUTO_CONTINUE_KEY up top). Reflects the flag on
+    // Auto-join toggle (see AUTO_JOIN_KEY up top). Reflects the flag on
     // the switch and, when flipped, both persists it and tells the server live
     // via "setAutoRace" so it takes effect from the very next race boundary -
     // no reconnect needed (the join option covers reconnects). The
     // disabled state tracks the connection, mirroring the Join button.
-    function applyAutoContinueUi() {
-      autoContinueBtn.setAttribute("aria-checked", autoContinue ? "true" : "false");
-      autoContinueBtn.querySelector(".switch").dataset.on = autoContinue ? "1" : "0";
+    function applyAutoJoinUi() {
+      autoJoinBtn.setAttribute("aria-checked", autoJoin ? "true" : "false");
+      autoJoinBtn.querySelector(".switch").dataset.on = autoJoin ? "1" : "0";
     }
-    applyAutoContinueUi();
-    autoContinueBtn.onclick = () => {
-      autoContinue = !autoContinue;
-      localStorage.setItem(AUTO_CONTINUE_KEY, autoContinue ? "1" : "0");
-      applyAutoContinueUi();
-      if (room) room.send("setAutoRace", { on: autoContinue });
+    applyAutoJoinUi();
+    autoJoinBtn.onclick = () => {
+      autoJoin = !autoJoin;
+      localStorage.setItem(AUTO_JOIN_KEY, autoJoin ? "1" : "0");
+      applyAutoJoinUi();
+      if (room) room.send("setAutoRace", { on: autoJoin });
     };
 
     // Track display picker (Settings): "default" (a stacked track per racer,
@@ -8822,7 +9312,7 @@
       // next race, so the "All tracks" fit check can't briefly flip the arena
       // to the shared track for a frame at each race boundary.
       const inRace = st.phase === "racing" || st.phase === "countdown" || st.phase === "finished";
-      // A settings/emoji popover hangs off the header, and the name is edited in
+      // The popovers hang off the header, and the name is edited in
       // it, so never yank it out from under either.
       const popoverOpen =
         settingsPanel.dataset.open === "1" || emojiPicker.dataset.open === "1" ||
