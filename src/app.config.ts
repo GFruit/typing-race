@@ -2,10 +2,30 @@
  * app.config.ts: server config. Registers rooms.
  * See ARCHITECTURE.md → "Registering rooms".
  */
+import fs from "fs";
 import path from "path";
+import zlib from "zlib";
 import express from "express";
 import { defineServer, defineRoom, WebSocketTransport } from "colyseus";
 import { RaceRoom, ROOM_CODE_PATTERN, newRoom } from "./rooms/RaceRoom";
+
+const PAGE = path.join(__dirname, "..", "client", "index.html");
+let zipped = { mtimeMs: 0, body: Buffer.alloc(0) };
+
+/**
+ * Sends the client, compressed: it's one ~600 KB file. Compressed once and kept,
+ * until the file changes (while developing). no-cache makes browsers check for a
+ * new version on every load; an unchanged one is answered with a 304.
+ */
+function sendPage(req: express.Request, res: express.Response) {
+  res.setHeader("Cache-Control", "no-cache");
+  res.vary("Accept-Encoding");
+  if (!req.acceptsEncodings("gzip")) return res.sendFile(PAGE);
+  const { mtimeMs } = fs.statSync(PAGE);
+  if (mtimeMs !== zipped.mtimeMs) zipped = { mtimeMs, body: zlib.gzipSync(fs.readFileSync(PAGE), { level: 9 }) };
+  res.setHeader("Content-Encoding", "gzip");
+  res.type("html").send(zipped.body);
+}
 
 // Dead-connection detection via ping/pong. This is the ONLY way we notice a
 // client that vanished ABRUPTLY (a crash, an incognito teardown, or - behind a
@@ -62,19 +82,9 @@ export const server = defineServer({
     // the URL. Anything that isn't a valid code goes to the lobby.
     app.get("/r/:code", (req, res) => {
       if (!ROOM_CODE_PATTERN.test(req.params.code.toLowerCase())) return res.redirect("/");
-      res.setHeader("Cache-Control", "no-cache");
-      res.sendFile(path.join(__dirname, "..", "client", "index.html"));
+      sendPage(req, res);
     });
-    // Never let the browser serve a stale index.html: the client is the whole
-    // app, and shipping fixes is pointless if an old cached copy is what runs.
-    // no-cache = the browser must revalidate with the server before reuse, so a
-    // new deploy is picked up on the next load (304 when unchanged, so it's
-    // cheap). A build marker is logged client-side too (see index.html) so we
-    // can confirm which version is actually running.
-    app.use(express.static(path.join(__dirname, "..", "client"), {
-      setHeaders: (res, filePath) => {
-        if (filePath.endsWith(".html")) res.setHeader("Cache-Control", "no-cache");
-      },
-    }));
+    app.get(["/", "/index.html"], sendPage);
+    app.use(express.static(path.dirname(PAGE)));
   },
 });
