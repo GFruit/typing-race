@@ -620,8 +620,7 @@
        panel fade with it too: the type box (#typeInput) carries the same alpha,
        and the race-track rails (.racer-track, #sharedTrackBase) carry --rail-alpha
        (the panel alpha squared - see there for why a rail needs to fade faster
-       than the panel it stacks on). #raceTimer stays OUTSIDE the panel, on the
-       wall. Applies on desktop and compact alike (the compact @media only trims
+       than the panel it stacks on). Applies on desktop and compact alike (the compact @media only trims
        its padding/margin). */
     .stage {
       position: relative;
@@ -733,11 +732,11 @@
     }
     #bigReadout[data-mode="countdown"] .readout-number { color: var(--c-count); }
 
-    /* Subtle race-timeout clock, tucked in the corner so it doesn't compete
-       with the countdown/results banner for attention. */
+    /* Subtle race clock in the panel's top-left corner, mirroring the
+       Spectate button opposite: same height, and as far in as its label. */
     #raceTimer {
-      display: none; position: absolute; top: 18px; right: 24px;
-      font-size: 12px; color: var(--c-faint); font-variant-numeric: tabular-nums;
+      display: none; position: absolute; top: 12px; left: 24px;
+      font-size: 12px; line-height: 28px; color: var(--c-faint); font-variant-numeric: tabular-nums;
     }
     #raceTimer[data-visible="1"] { display: block; }
 
@@ -1635,8 +1634,7 @@
          glyph riding on it at .racer-emoji's compact size, matching desktop. */
       #sharedTrack[data-marker="emoji"] { height: 11px; }
       #sharedTrack[data-marker="emoji"] .shared-caret-emoji { font-size: 17px; }
-      /* Inside the panel's corner: there is no free space around it here. */
-      #raceTimer { top: 24px; right: 28px; z-index: 1; font-size: 11px; }
+      #raceTimer { top: 10px; left: 14px; font-size: 11px; line-height: 16px; }
 
       #quote { font-size: 17px; letter-spacing: 0; }
       #quote[data-placeholder="1"] { font-size: 15px; }
@@ -2905,13 +2903,11 @@
   <div class="layout">
     <!-- Left: the "stream". Race text is always visible here for everyone. -->
     <section class="arena">
-      <!-- Race clock: absolutely positioned to the arena's top-right corner,
-           so it lives OUTSIDE .stage (which would re-anchor it to the panel). -->
-      <div id="raceTimer"></div>
       <!-- The typing "stage": a distinct panel behind the test, set apart from
            the arena wall (see .stage / .arena in the stylesheet). Same on
            desktop and compact; --panel-alpha controls its see-through. -->
       <div class="stage">
+      <div id="raceTimer"></div>
       <div id="statusSlot">
         <div id="phaseBanner"></div>
         <div id="bigReadout">
@@ -5688,7 +5684,7 @@
         resetErrorState();
       }
 
-      // Subtle timing text, top-right of the arena. During the race it's the
+      // Subtle timing text, top-left of the panel. During the race it's the
       // countdown to the timeout; on the results screen - when the big WPM
       // readout is holding the center - the "Next race in…" countdown lives
       // here instead of overwriting the WPM. Otherwise the banner already

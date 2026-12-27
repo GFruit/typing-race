@@ -4078,3 +4078,5 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   "All tracks"). Client-only. You pass someone after being faster than them for 2
   seconds without a break, one row per 0.4 seconds (`orderByWpm`); rows slide.
   Next-race players stay below; results still sort by place.
+- 2026-12-27: The race clock and "Next race in N" (`#raceTimer`) sit inside the
+  typing panel's top-left corner on every layout, mirroring Spectate, instead of floating outside the panel's top right.
