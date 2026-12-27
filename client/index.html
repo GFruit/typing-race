@@ -40,6 +40,11 @@
       --font-head: "Space Mono", ui-monospace, "Cascadia Code", "Courier New", monospace;
     }
     * { box-sizing: border-box; }
+    /* Sizes the page background even while the compact body is position:fixed. */
+    html { height: 100%; --head-fill: #16130d; --head-line: #33291d; }
+    /* Browsers don't pass the page font on to form controls (they fall back to
+       Arial or similar), so every button would otherwise be off-font. */
+    button, input, select, textarea { font-family: inherit; }
     body {
       /* dvh (with the vh fallback for old engines) so the shell tracks a
          mobile browser's collapsing URL bar instead of running off the bottom
@@ -50,7 +55,7 @@
     }
     header {
       flex-shrink: 0;
-      padding: 14px 24px; border-bottom: 1px solid #33291d;
+      padding: 14px 24px; border-bottom: 1px solid transparent;
       display: flex; align-items: center; gap: 12px;
       /* The header is a stacking context once it takes the glass backdrop
          filter (over a wall image), which would trap its popovers - the
@@ -527,7 +532,7 @@
     }
 
     /* Twitch-style layout: main content (quote) fills the remaining space,
-       the sidebar (join button + player lists) hugs the right edge. Fills
+       the sidebar (lobby controls + player lists) hugs the right edge. Fills
        the viewport height below the header (body is a fixed 100vh flex
        column), so the sidebar reads as an actual sidebar (full-height,
        its own background + divider) rather than a component floating next
@@ -558,21 +563,10 @@
       position: relative;
       padding: 32px 24px 24px;
       display: flex; flex-direction: column; align-items: center;
-      /* The "wall" behind the typing panel, instead of a flat fill:
-         a warm plaster base with a soft picture-light bloom from above, a
-         faint fractal-noise plaster grain (tiled SVG data-URI, no asset to
-         ship) and a low floor vignette so the wall reads as a lit surface with
-         depth. The light theme restates all of it below. */
-      background-color: #191510;
-      background-image:
-        radial-gradient(1200px 720px at 50% -22%, rgba(255, 226, 178, .07), rgba(255, 226, 178, 0) 60%),
-        radial-gradient(1200px 820px at 50% 128%, rgba(0, 0, 0, .42), rgba(0, 0, 0, 0) 62%),
-        url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='160'%20height='160'%3E%3Cfilter%20id='n'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.85'%20numOctaves='2'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20type='matrix'%20values='0%200%200%200%201%200%200%200%200%200.92%200%200%200%200%200.82%200.13%200%200%200%200'/%3E%3C/filter%3E%3Crect%20width='160'%20height='160'%20filter='url(%23n)'/%3E%3C/svg%3E"),
-        linear-gradient(180deg, #1d1812 0%, #16110b 100%);
-      background-repeat: no-repeat, no-repeat, repeat, no-repeat;
-      background-size: auto, auto, 160px 160px, auto;
-      background-position: center top, center bottom, center, center;
     }
+    /* The wall: one flat color, on the page rather than the arena so it also
+       runs behind the header (see "Header: race background on the left"). */
+    body { background: #26211a; }
     /* The typing test sits on its own panel, set apart from the arena "wall"
        so any background - even a photo - can sit behind it without touching
        the text. No frame: just a distinct rounded surface with a soft edge and
@@ -589,6 +583,10 @@
     .stage {
       position: relative;
       width: 100%; max-width: 740px;
+      /* Lets a short arena squeeze the panel, which is what makes #quoteWrap
+         give up lines. Without it a flex item won't go below its content's
+         height, so the quote never windowed and the arena scrolled instead. */
+      min-height: 0;
       margin: 12px 0 16px;
       padding: 22px 26px 24px;
       display: flex; flex-direction: column; align-items: center;
@@ -601,7 +599,7 @@
       border: 1px solid rgba(255, 214, 150, .14);
       /* Frosted glass. --panel-frost (0..1, Settings > Typing panel > Frost)
          blurs and mildly saturates whatever is painted BEHIND the panel - the
-         wall image, its dim scrim, the plaster grain - so a see-through panel
+         wall image and its dim scrim - so a see-through panel
          reads as a slab of frosted glass in front of the wall rather than a
          tint over a sharp photo, and the text sits on an even ground however
          far see-through is pushed. The JS forces it to 0 while the panel is
@@ -623,8 +621,8 @@
        that goes see-through over it - the arena wall, and on compact the bottom
        action bar - reveals the same continuous picture; the opaque header and
        sidebar paint over it, and the typing panel at full opacity hides it
-       behind the text. The arena's own plaster fill is dropped under
-       data-wall="1" (below) so this layer shows through it. The ::after scrim
+       behind the text. The arena has no fill of its own, so this layer shows
+       through it. The ::after scrim
        dims the visible wall, its strength set by --wall-dim. Shown under
        <html data-wall="1"> on every layout.
        position:fixed (a real fixed ELEMENT, cover-sized) rather than a
@@ -1184,7 +1182,7 @@
     /* --- Full-screen ("focus") typing view --------------------------------
        #focusToggle pins to the arena's top-right corner and toggles
        <html data-focus="1">, which maximises the typing view: the header is
-       hidden (both layouts) and, on desktop, the sidebar is collapsed too. The
+       reduced to its logo (both layouts) and, on desktop, the sidebar is collapsed too. The
        button itself always stays (its icon swaps to a "restore" glyph), so
        there's always a way back. It's independent of the manual sidebar
        collapse above - focus mode leaves that preference untouched. */
@@ -1201,8 +1199,8 @@
     #focusToggle .focus-exit { display: none; }
     html[data-focus="1"] #focusToggle .focus-enter { display: none; }
     html[data-focus="1"] #focusToggle .focus-exit { display: block; }
-    /* Hide the header on every layout while focused. */
-    html[data-focus="1"] header { display: none; }
+    /* The header shrinks to just the logo while focused - see "Full-screen:
+       only the logo stays" near the end of these styles. */
     /* Collapse the sidebar on desktop (same shape as the manual collapse). The
        compact sidebar is a bottom sheet that's already tucked off-screen, so
        the compact @media below restores its width to keep the sheet usable. */
@@ -1214,12 +1212,12 @@
        The focus button is the single way back in full-screen. */
     html[data-focus="1"] #sidebarReopen { display: none; }
     /* --- Primary action: the "Join Race" button ---------------------------
-       The one real CTA in the sidebar, so it's dressed up: a lit terracotta
+       The one real CTA on the page, so it's dressed up: a lit terracotta
        gradient with a glossy top edge, a slow idle glow that quietly breathes
        while it's the thing to click, a light-sweep on hover, and a real press.
        All of the shine is scoped to this primary state - the muted "Spectate /
-       Leave" (data-racing) and disabled states stay flat and calm. Kept flush
-       (border-radius: 0) so it still reads as the top of the sidebar. */
+       Leave" (data-racing) and disabled states stay flat and calm. Size and
+       corners come from its container: #statusSlot or #mobileBar. */
     .btn {
       position: relative; /* anchors #joinBtnBadge + clips the sheen */
       overflow: hidden;
@@ -1292,6 +1290,32 @@
       .btn { animation: none; }
       .btn::before { display: none; }
     }
+    /* Desktop: the button lives in the typing panel's #statusSlot, where the
+       idle "Waiting for racers" line used to sit - the first place a new player
+       looks. (Compact layouts keep it in #mobileBar; see placeJoinButton.) It
+       must never change the slot's 74px height, so nothing below it shifts:
+         - idle, or watching a race: the button alone, centered
+         - watching a countdown:     beside the number (data-cta="row")
+         - results as a spectator:   under the "Next race in" line
+         - holding a next-race slot or in line: same spot, muted
+         - racing: a small quiet "Spectate" in the panel's top-right corner, so
+           the countdown/WPM has the center and it can't be hit by a double
+           click on "Join Race". */
+    #statusSlot .btn {
+      width: auto; min-width: 210px; padding: 13px 46px; /* side room for the queue badge */
+      border-radius: 12px; font-size: 17px; flex-shrink: 0;
+    }
+    #statusSlot .btn:focus-visible { outline-offset: 2px; }
+    #statusSlot:has(> #joinBtn) { gap: 8px; }
+    #statusSlot[data-cta="row"]:has(> #joinBtn) { flex-direction: row; gap: 28px; }
+    /* The button replaces the idle line: "waiting" told newcomers to sit and
+       wait, when one person joining is all it takes to start a race. */
+    #statusSlot:has(> #joinBtn) #phaseBanner[data-phase="waiting"] { display: none !important; }
+    #statusSlot .btn[data-state="racing"] {
+      position: absolute; top: 12px; right: 12px;
+      min-width: 0; padding: 6px 12px; border-radius: 8px; font-size: 12px;
+    }
+
     /* Race-queue position, pinned to the button's right edge. Absolute rather
        than a flex sibling so it can't shift the label off center - the label
        reads the same whether or not a position is showing. Empty (and so
@@ -1301,8 +1325,8 @@
       font-size: 13px; font-weight: 650; opacity: .75; font-variant-numeric: tabular-nums;
     }
 
-    /* Switch Lobby's own row, directly under the join button: it's a
-       lobby-level action like the button above it, not part of the roster
+    /* Switch Lobby's own row, above the roster: it's a lobby-level action
+       like the Auto-continue strip above it, not part of the roster
        below, so it gets the separating space rather than a header to sit in. */
     .lobby-row {
       position: relative; /* anchors #sheetViewToggle on the short-sheet layout */
@@ -1321,16 +1345,16 @@
     .switch-lobby-icon { display: none; }
 
     /* --- Auto-continue toggle ---------------------------------------------
-       A slim opt-in strip directly under the Join CTA. Deliberately quiet when
+       A slim opt-in strip at the top of the sidebar. Deliberately quiet when
        off - a hairline-separated row in the sidebar's own tone - so it never
-       competes with the button above it. When ON it picks up a restrained
-       terracotta echo of that CTA (lit icon + a small glowing pip on the
+       competes with the Join CTA in the typing panel. When ON it picks up a restrained
+       terracotta echo of that CTA (lit icon + the switch on the
        right), so "I'm set to keep racing" reads at a glance without shouting.
        Whole thing is one clickable switch. */
     .auto-continue {
       flex-shrink: 0;
       display: flex; align-items: center; gap: 8px;
-      width: 100%; padding: 9px 16px;
+      width: 100%; padding: 8px 16px;
       border: 0; border-bottom: 1px solid #33291d;
       background: #241c14; color: #9a8b73;
       font-size: 12px; font-weight: 600; letter-spacing: .015em;
@@ -1345,18 +1369,12 @@
       transition: color .18s ease, opacity .18s ease, transform .4s ease;
     }
     .auto-continue .ac-label { flex: 1; }
-    /* The state pip: a small dot, dim when off and lit when on. */
-    .auto-continue .ac-pip {
-      width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
-      background: #4a3b29;
-      transition: background .18s ease, box-shadow .18s ease;
-    }
+    /* The state is shown by the same .switch the Settings rows use. Here it's
+       a plain span: the whole strip is the button (and the role=switch). */
+    .auto-continue .switch { cursor: inherit; }
     /* ON: the quiet terracotta accent. */
     .auto-continue[aria-checked="true"] { color: #eaa588; background: #2c1e15; }
     .auto-continue[aria-checked="true"] .ac-icon { color: #ef7d5a; opacity: 1; }
-    .auto-continue[aria-checked="true"] .ac-pip {
-      background: #ef7d5a; box-shadow: 0 0 6px 1px rgba(239, 125, 90, .55);
-    }
     /* Flipping it on gives the "repeat" icon one quiet spin - literal for a
        beat, then still. Reversed when switching off. Motion-safe only. */
     @media (prefers-reduced-motion: no-preference) {
@@ -1529,7 +1547,7 @@
 
     /* On desktop this is a plain pass-through: the sidebar's flex column moves
        onto the wrapper and nothing about the layout changes. The wrapper only
-       earns its keep on compact layouts, where #joinBtn leaves the sidebar and
+       earns its keep on compact layouts, where #joinBtn leaves the typing panel and
        this becomes the whole sheet. */
     .sidebar-scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
@@ -1538,6 +1556,38 @@
        #sheetViewToggle only exists on the compact bottom sheet - desktop shows
        the roster and chat at once, so there's nothing to toggle between. */
     #mobileBar, #sheetScrim, #tapHint, #sheetViewToggle, #sheetClose { display: none; }
+
+    /* --- Desktop text sizes -------------------------------------------------
+       Bigger type for the wide layout. The base sizes above were tuned small
+       and the compact block below has its own, height-budgeted ones, so this
+       is the exact complement of the compact query rather than a base change.
+       The race text scales with the window between the old 20px (narrow or
+       zoomed-in windows) and 26px, and the panel widens with it so a line still
+       holds about as many characters. */
+    @media (min-width: 820.02px) and (min-height: 520.02px),
+           (min-width: 820.02px) and (pointer: fine),
+           (min-width: 820.02px) and (pointer: none) {
+      .stage { max-width: 920px; }
+      #leaderboard, #quoteWrap, #quote, #inputWrap { max-width: 820px; }
+      #quote { font-size: clamp(20px, min(2.05vw, 3.4vh), 26px); }
+      #typeInput { font-size: clamp(17px, 1.6vw, 20px); }
+      #startHint, #errorNotice { font-size: 16px; }
+      /* The tighter line and gap pay for the larger names: five racers on "All
+         tracks" plus two lines of text must still fit a 1280x720 window. */
+      .racer-name { font-size: 15px; line-height: 1.3; margin-bottom: 4px; }
+      #leaderboard { gap: 12px; }
+      #phaseBanner, #bigReadout .readout-cap { font-size: 13px; }
+      #raceTimer { font-size: 14px; }
+
+      .sidebar li, .chat-msg, #chatInput { font-size: 15px; }
+      .section-header h2, .section-count, .roster-tag { font-size: 13px; }
+      .roster-stat { font-size: 14px; }
+      .auto-continue { font-size: 14px; }
+      .switch-lobby-btn { font-size: 13px; }
+      /* 3 and 2 rows at the taller 31px row (see .spectators). */
+      .spectators { max-height: 93px; }
+      .roster[data-density="1"] .spectators { max-height: 62px; }
+    }
 
     /* Where #tapHint sits. It has to cover the typing box exactly, and the
        wrapper's own padding differs between the two layouts (none here, some
@@ -1918,8 +1968,7 @@
            of the sidebar in the first place. */
         position: relative; z-index: 50;
       }
-      /* The join button loses the sidebar's edge-to-edge, square-cornered
-         treatment and becomes an ordinary primary button in a row. */
+      /* The join button is an ordinary primary button in a row here. */
       #mobileBar .btn { flex: 1; width: auto; max-width: 460px; padding: 13px; border-radius: 11px; }
       #mobileBar #joinBtnBadge { right: 12px; }
       #lobbyToggle {
@@ -2268,7 +2317,7 @@
     html[data-theme="light"] body { background: var(--l-bg); color: var(--l-ink); }
 
     /* --- Header ------------------------------------------------------------- */
-    html[data-theme="light"] header { background: var(--l-card); border-bottom-color: var(--l-line); }
+    html[data-theme="light"] { --head-fill: var(--l-card); --head-line: var(--l-line); }
     html[data-theme="light"] h1 { color: #2b2419; }
     /* h1 .brand-accent and the terracotta .btn stay the base accent - it reads
        fine on cream, so the accent color is unchanged across both themes. */
@@ -2297,12 +2346,8 @@
       background: var(--l-shell); color: var(--l-soft); border-bottom-color: var(--l-line);
     }
     html[data-theme="light"] .auto-continue:hover:not(:disabled) { background: var(--l-inset); color: var(--l-ink); }
-    html[data-theme="light"] .auto-continue .ac-pip { background: var(--l-line2); }
     html[data-theme="light"] .auto-continue[aria-checked="true"] { color: #c65a34; background: #fbeee3; }
     html[data-theme="light"] .auto-continue[aria-checked="true"] .ac-icon { color: #d0512e; }
-    html[data-theme="light"] .auto-continue[aria-checked="true"] .ac-pip {
-      background: #d0512e; box-shadow: 0 0 6px 1px rgba(208, 81, 46, .4);
-    }
 
     /* Focus-mode button, light theme. */
     html[data-theme="light"] #focusToggle { color: var(--l-faint); }
@@ -2339,26 +2384,10 @@
     html[data-theme="light"] #bigReadout .readout-number { color: var(--l-ok); }
     html[data-theme="light"] #bigReadout[data-mode="countdown"] .readout-number { color: var(--l-count); }
     html[data-theme="light"] #raceTimer { color: var(--l-faint); }
-    /* Light theme: a lit cream-plaster wall (top light bloom, brown-fleck
-       grain, soft floor shade) with a warm-white typing panel on top. Only the
+    /* Light theme: a flat beige wall with a warm-white typing panel on top. Only the
        wall and the panel's fill/edge/shadow are restated; the panel's shape
        and --panel-alpha see-through carry over from the base rules. */
-    html[data-theme="light"] .arena {
-      background-color: #ece2cf;
-      background-image:
-        radial-gradient(1200px 720px at 50% -22%, rgba(255, 251, 240, .85), rgba(255, 251, 240, 0) 58%),
-        radial-gradient(1200px 820px at 50% 128%, rgba(120, 92, 52, .12), rgba(120, 92, 52, 0) 62%),
-        url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='160'%20height='160'%3E%3Cfilter%20id='n'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.9'%20numOctaves='2'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20type='matrix'%20values='0%200%200%200%200.36%200%200%200%200%200.27%200%200%200%200%200.16%200.10%200%200%200%200'/%3E%3C/filter%3E%3Crect%20width='160'%20height='160'%20filter='url(%23n)'/%3E%3C/svg%3E"),
-        linear-gradient(180deg, #f1e7d5 0%, #e6dac2 100%);
-      background-repeat: no-repeat, no-repeat, repeat, no-repeat;
-      background-size: auto, auto, 160px 160px, auto;
-      background-position: center top, center bottom, center, center;
-    }
-    /* With a user wall set, drop the arena's own plaster fill so the fixed
-       #wallImg layer behind it (z-index:-1) shows through. Placed after both the
-       base and light-theme .arena rules so it wins in either theme at equal
-       specificity; the ::after scrim on #wallImg still does the dimming. */
-    html[data-wall="1"] .arena { background: transparent; }
+    html[data-theme="light"] body { background: #e9dfcb; }
     html[data-theme="light"] .stage {
       background: linear-gradient(180deg,
         rgba(255, 253, 247, var(--panel-alpha, 1)) 0%,
@@ -2616,12 +2645,13 @@
       backdrop-filter: blur(calc(var(--chrome-frost, 0) * 20px)) saturate(calc(1 + var(--chrome-frost, 0) * .3));
       -webkit-backdrop-filter: blur(calc(var(--chrome-frost, 0) * 20px)) saturate(calc(1 + var(--chrome-frost, 0) * .3));
     }
-    html[data-wall="1"] header { background: rgba(22, 19, 13, .35); border-bottom-color: rgba(255, 255, 255, .10); }
+    html[data-wall="1"] { --head-fill: rgba(22, 19, 13, .35); --head-line: rgba(255, 255, 255, .10); }
+    html[data-wall="1"] header { background: var(--head-fill); border-bottom-color: var(--head-line); }
     html[data-wall="1"] .sidebar { background: rgba(28, 23, 16, .82); border-left-color: rgba(255, 255, 255, .10); border-top-color: rgba(255, 255, 255, .10); }
     html[data-wall="1"] .auto-continue:not(:hover) { background: rgba(255, 235, 200, .05); }
     html[data-wall="1"] .auto-continue[aria-checked="true"]:not(:hover) { background: rgba(239, 125, 90, .12); }
     html[data-wall="1"] .panel { background: rgba(255, 235, 200, .03); }
-    html[data-wall="1"][data-theme="light"] header { background: rgba(255, 253, 247, .55); border-bottom-color: rgba(120, 90, 50, .18); }
+    html[data-wall="1"][data-theme="light"] { --head-fill: rgba(255, 253, 247, .55); --head-line: rgba(120, 90, 50, .18); }
     html[data-wall="1"][data-theme="light"] .sidebar { background: rgba(250, 244, 232, .84); border-left-color: rgba(120, 90, 50, .18); border-top-color: rgba(120, 90, 50, .18); }
     html[data-wall="1"][data-theme="light"] .auto-continue:not(:hover) { background: transparent; }
     html[data-wall="1"][data-theme="light"] .auto-continue[aria-checked="true"]:not(:hover) { background: rgba(198, 90, 52, .10); }
@@ -2633,6 +2663,79 @@
     @media (max-width: 820px), (max-height: 520px) and (pointer: coarse) {
       html[data-wall="1"] .sidebar { backdrop-filter: none; -webkit-backdrop-filter: none; }
     }
+
+    /* --- Header: race background on the left, sidebar column on the right ----
+       The wall color is painted on the page, with the header and arena clear
+       over it, so it runs unbroken up behind the logo. The stretch of header
+       above the sidebar keeps the header's own fill (header::before, exactly as
+       wide as the sidebar), and its left edge continues the sidebar's divider,
+       so the two read as one column. With no sidebar beneath it (collapsed, or
+       compact) the race background takes the whole header - except over a wall
+       image, where small text needs backing and the full glass bar stays.
+       Same query as "Desktop text sizes". */
+    @media (min-width: 820.02px) and (min-height: 520.02px),
+           (min-width: 820.02px) and (pointer: fine),
+           (min-width: 820.02px) and (pointer: none) {
+      html:not([data-sidebar="collapsed"]) header {
+        background: none; border-bottom-color: transparent;
+        backdrop-filter: none; -webkit-backdrop-filter: none;
+      }
+      html:not([data-sidebar="collapsed"]) header::before {
+        content: ""; position: absolute; z-index: -1; pointer-events: none;
+        top: 0; bottom: -1px; right: 0; width: 320px; /* = .sidebar; -1px covers the clear border */
+        background: var(--head-fill);
+        border-left: 1px solid var(--head-line); border-bottom: 1px solid var(--head-line);
+      }
+      /* The identity box fills that column (320px less its 16px side padding
+         and the divider): average WPM at the left edge, in line with the
+         sidebar's text, and avatar/name/gear at the right. */
+      html:not([data-sidebar="collapsed"]) header { padding-right: 16px; }
+      html:not([data-sidebar="collapsed"]) #identityBox { width: 287px; flex: none; }
+      html:not([data-sidebar="collapsed"]) #wpmStat { margin-right: auto; }
+      html:not([data-sidebar="collapsed"]) #usernameDisplay { max-width: 116px; }
+      html[data-wall="1"]:not([data-sidebar="collapsed"]) header::before {
+        backdrop-filter: blur(calc(var(--chrome-frost, 0) * 20px)) saturate(calc(1 + var(--chrome-frost, 0) * .3));
+        -webkit-backdrop-filter: blur(calc(var(--chrome-frost, 0) * 20px)) saturate(calc(1 + var(--chrome-frost, 0) * .3));
+      }
+      /* The race view visually starts at the top of the window here, so its
+         maximize button goes up into that corner, just left of the sidebar.
+         Fixed, because the arena clips its overflow, and one above the header
+         (60), which would otherwise take the clicks. Full-screen has no header,
+         so the button's normal spot is already the same height there; with the
+         sidebar collapsed the header's own controls hold the corner, so it
+         stays below them. */
+      html:not([data-sidebar="collapsed"]):not([data-focus="1"]) #focusToggle {
+        position: fixed; top: 12px; right: calc(320px + 12px); z-index: 61;
+      }
+      /* ...and the race clock takes the spot it left. */
+      html:not([data-sidebar="collapsed"]):not([data-focus="1"]) #raceTimer { right: 24px; }
+      /* The logo sits straight on the user's image here; use whichever ink reads
+         on it (data-wall-ink, see recomputeInk). */
+      html[data-wall-ink="light"]:not([data-sidebar="collapsed"]) h1 { color: #ece4d6; }
+      html[data-wall-ink="dark"]:not([data-sidebar="collapsed"]) h1 { color: #2b2419; }
+    }
+
+    /* --- Full-screen: only the logo stays ------------------------------------
+       The header keeps its place in the layout, so nothing can slide under the
+       logo, but drops its fill, its controls and its bottom padding. The logo
+       sits at the same spot as in the normal view, and the restore button shares
+       its row. The doubled attribute outranks the theme and wall-image header
+       rules. A phone race too tight to fit still hides it (data-race-fs). */
+    html[data-focus="1"][data-focus] header {
+      background: none; border-color: transparent; box-shadow: none;
+      backdrop-filter: none; -webkit-backdrop-filter: none;
+      padding-top: 20px; padding-bottom: 0; pointer-events: none;
+    }
+    html[data-focus="1"][data-focus][data-focus] header::before { display: none; }
+    html[data-focus="1"] #identityBox { display: none; }
+    html[data-focus="1"] #focusToggle { position: fixed; z-index: 61; }
+    html[data-focus="1"][data-wall-ink="light"] h1 { color: #ece4d6; }
+    html[data-focus="1"][data-wall-ink="dark"] h1 { color: #2b2419; }
+    @media (max-width: 820px), (max-height: 520px) and (pointer: coarse) {
+      html[data-focus="1"][data-focus] header { padding-top: 12px; }
+      html[data-focus="1"] #focusToggle { top: 6px; }
+    }
+
     html[data-theme="light"] .race-bar-btn { background: var(--l-inset); border-color: var(--l-line2); color: var(--l-soft); }
     html[data-theme="light"] .race-bar-btn:hover { background: var(--l-line); color: var(--l-ink); }
 
@@ -2684,7 +2787,7 @@
       }
       // Same pre-paint apply for a saved typing-panel see-through, so a
       // partly-transparent panel doesn't flash opaque on load. Independent of a
-      // wall image (it also lets the plain plaster wall show through).
+      // wall image (it also lets the plain wall color show through).
       var st = localStorage.getItem("typingRace.panelSeeThru");
       var see = st === null ? 0 : Math.max(0, Math.min(100, Number(st) || 0));
       if (st !== null) {
@@ -3070,6 +3173,11 @@
           <div class="readout-number">0</div>
           <div class="readout-cap" id="readoutBottom">WPM</div>
         </div>
+        <!-- Desktop home of the join button; compact layouts move it into
+             #mobileBar (see placeJoinButton). The badge carries the race-queue
+             position ("#2") when you're in line; it's absolutely positioned so
+             the label stays optically centered, badge or no badge. -->
+        <button id="joinBtn" class="btn" disabled><span id="joinBtnLabel">Play!</span><span id="joinBtnBadge"></span></button>
       </div>
       <div id="leaderboard">
         <div id="sharedTrack">
@@ -3152,8 +3260,8 @@
       </div><!-- /.stage -->
     </section>
 
-    <!-- Right: sidebar. On desktop it's one column, top-down: the join/spectate
-         control, Switch Lobby, the roster (racers then spectators), and chat
+    <!-- Right: sidebar. On desktop it's one column, top-down:
+         Auto-continue, Switch Lobby, the roster (racers then spectators), and chat
          filling whatever height is left - both roster and chat always visible.
          The compact bottom sheet keeps that stacked shape while it has the
          height for it. Only when the sheet is genuinely SHORT (high browser
@@ -3162,21 +3270,14 @@
          data-sheet-view. Switch Lobby stays pinned at the top in every case.
          Chat is the default view. -->
     <div class="sidebar" data-sheet-view="chat">
-      <!-- The badge carries the race-queue position ("#2") when you're in
-           line; it's absolutely positioned so the label stays optically
-           centered in every state, badge or no badge. -->
-      <button id="joinBtn" class="btn" disabled><span id="joinBtnLabel">Join Race</span><span id="joinBtnBadge"></span></button>
-      <!-- Everything below the join button. The wrapper exists purely so the
-           compact layout can lift #joinBtn out into the bottom bar (see
-           syncCompactLayout) and leave the rest of the sidebar behind as one
-           self-contained sheet. On desktop it reproduces the sidebar's own
-           flex column exactly, so the layout is unchanged. -->
+      <!-- The sidebar's whole contents, as one self-contained flex column
+           (a permanent column on desktop, the bottom sheet on compact). -->
       <div class="sidebar-scroll">
       <!-- Auto-continue: keep me in for back-to-back races instead of dropping
            back to spectating when each one ends. A per-player preference
            (localStorage, re-sent to the server on every join and toggle), OFF
            by default so a casual racer is never swept into the next race
-           without opting back in. Sits right under the Join CTA it modifies. A
+           without opting back in. A
            real switch (role=switch/aria-checked) so it reads as a toggle, not a
            one-shot button. -->
       <button id="autoContinueBtn" class="auto-continue" type="button" role="switch"
@@ -3190,7 +3291,7 @@
           <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
         </svg>
         <span class="ac-label">Auto-continue</span>
-        <span class="ac-pip" aria-hidden="true"></span>
+        <span class="switch" aria-hidden="true"></span>
       </button>
       <div class="lobby-row">
         <!-- Tiny-sheet (full-screen overlay) only: closes the sheet. It's the
@@ -4319,25 +4420,25 @@
     // re-trigger it. Reset to false whenever a new quote starts.
     let typedThisRace = false;
 
-    // The sidebar's contents are identical in both layouts; only where the join
-    // button lives differs. Moving the element (rather than duplicating it)
-    // keeps every listener and every `joinBtn`/`joinBtnLabel` reference in this
-    // file valid, so nothing else in the client has to know the layout changed.
-    // The join button is a SINGLE element moved between the sidebar (desktop)
-    // and the bottom bar (compact) rather than duplicated, so all its listeners
-    // and references stay valid. Which container it lives in is driven solely by
-    // the media query, so it always matches the CSS that shows/hides those
-    // containers. Kept as its own tiny, idempotent, side-effect-FREE function
-    // (no sheet reset, unlike syncCompactLayout) so it can be re-run from many
-    // events - resize, orientationchange, pageshow, a post-load frame - to
-    // reconcile placement. A stale initial matchMedia read (seen on some loads:
-    // the first synchronous read can predate the browser's final viewport and
-    // then self-correct WITHOUT firing a `change` event, leaving the button
-    // stuck in the sidebar on a phone or hidden in the bottom bar on desktop)
-    // therefore self-heals the instant any of those events fires.
+    // The join button is a SINGLE element moved between the typing panel's
+    // status slot (desktop) and the bottom bar (compact) rather than duplicated,
+    // so all its listeners and references stay valid. Which container it lives in
+    // is driven solely by the media query; everything that changes with race
+    // state is CSS on top (data-state / data-cta), so a click never moves the
+    // node and never costs it keyboard focus. Kept as its own tiny, idempotent,
+    // side-effect-FREE function (no sheet reset, unlike syncCompactLayout) so it
+    // can be re-run from many events - resize, orientationchange, pageshow, a
+    // post-load frame - to reconcile placement. A stale initial matchMedia read
+    // (seen on some loads: the first synchronous read can predate the browser's
+    // final viewport and then self-correct WITHOUT firing a `change` event,
+    // leaving the button in the wrong container) therefore self-heals the
+    // instant any of those events fires.
     function placeJoinButton() {
-      const target = compactLayout.matches ? mobileBar : sidebarEl;
-      if (joinBtn.parentElement !== target) target.prepend(joinBtn);
+      if (compactLayout.matches) {
+        if (joinBtn.parentElement !== mobileBar) mobileBar.prepend(joinBtn);
+      } else if (joinBtn.parentElement !== statusSlot) {
+        statusSlot.append(joinBtn); // after the banner/readout
+      }
     }
 
     function syncCompactLayout() {
@@ -4789,9 +4890,9 @@
     // initial read can settle. placeJoinButton() is idempotent and has no sheet
     // side effects, so running it on every resize is cheap and safe: it moves
     // the button only when it's actually in the wrong container. This is what
-    // stops the button from loading into the wrong place - visible on desktop
-    // but sitting in the hidden bottom bar, or missing on a phone because it's
-    // stuck in the desktop sidebar. (The breakpoint-cross itself is still
+    // stops the button from loading into the wrong place - on desktop but
+    // sitting in the hidden bottom bar, or on a phone but stuck up in the
+    // typing panel. (The breakpoint-cross itself is still
     // handled by the media query's `change` listener above, which also resets
     // the sheet; these extra hooks only ever fix placement.)
     window.addEventListener("resize", placeJoinButton);
@@ -4903,7 +5004,9 @@
         padY = parseFloat(wcs.paddingTop || 0) + parseFloat(wcs.paddingBottom || 0);
         innerH = quoteWrap.clientHeight - padY;
       }
-      const visible = Math.max(1, Math.floor(innerH / lineH));
+      // +2: clientHeight is rounded, so an exact fit can measure a hair short
+      // and would otherwise drop the last line despite there being room for it.
+      const visible = Math.max(1, Math.floor((innerH + 2) / lineH));
       // Snap the window down to a WHOLE number of lines. The leftover flex
       // height is almost never an exact multiple of the line box, so without
       // this the bottom line shows as a cut-off sliver (clipped mid-glyph by
@@ -5108,6 +5211,7 @@
     arenaEl.addEventListener("click", (e) => {
       if (!isTouchMode() || typeInput.disabled) return;
       if (e.target === typeInput) return; // the box handles its own
+      if (joinBtn.contains(e.target)) return; // its click handler decides
       typeInput.focus();
     });
 
@@ -6037,13 +6141,18 @@
         iAmQueued ? "Leave Next Race" :
         iAmWaitlisted ? "Leave Race Queue" :
         slotsFull ? "Join Race Queue" :
-        canJoinNow ? "Join Race" : "Join Next Race";
+        canJoinNow ? "Play!" : "Join Next Race";
       // My position in line, on the button itself, so it's readable without
       // looking down at the roster. Blank in every other state.
       joinBtnBadge.textContent = myQueueEntry ? `#${myQueueEntry.queuePos}` : "";
       // Drives both the "leaving" button styling and the click handler's
       // direction: any of the three opted-in states means the click backs out.
       joinBtn.dataset.racing = (iHoldSlot || iAmWaitlisted) ? "1" : "0";
+      // Placement within the typing panel (desktop only - see the #statusSlot
+      // .btn CSS): racing tucks it into the corner; watching a countdown puts
+      // it beside the number.
+      joinBtn.dataset.state = iAmRacing ? "racing" : "idle";
+      statusSlot.dataset.cta = (state.phase === "countdown" && !iAmRacing) ? "row" : "";
       // Nothing about my status goes in the header: the button above says it
       // (Spectate / Leave Queue / Join Race), my name is in the identity box,
       // the slot count is the sidebar's "Racers 3 / 5" row, and connection
@@ -6117,7 +6226,13 @@
         // Only rebuild when it isn't already the waiting banner: render() runs
         // on every state patch, and replacing the nodes each time would restart
         // the dot animation mid-cycle.
-        if (!phaseBanner.querySelector(".dots")) {
+        //
+        // Until you've joined, though, "waiting" is the wrong message: nobody
+        // else is needed, joining is what starts the race. Only ever seen on
+        // compact layouts - on desktop the Join button stands here instead.
+        if (!iHoldSlot && !iAmWaitlisted) {
+          phaseBanner.textContent = "Press Play to start a race";
+        } else if (!phaseBanner.querySelector(".dots")) {
           phaseBanner.innerHTML =
             'Waiting for racers<span class="dots"><i></i><i></i><i></i></span>';
         }
@@ -9139,6 +9254,7 @@
     // disabled state tracks the connection, mirroring the Join button.
     function applyAutoContinueUi() {
       autoContinueBtn.setAttribute("aria-checked", autoContinue ? "true" : "false");
+      autoContinueBtn.querySelector(".switch").dataset.on = autoContinue ? "1" : "0";
     }
     applyAutoContinueUi();
     autoContinueBtn.onclick = () => {
@@ -9190,29 +9306,25 @@
       if (!arena || !count) return false;
       const line = parseFloat(getComputedStyle(quoteWrap).getPropertyValue("--quote-line")) || 29;
       const perTrack = measuredPerTrack || (compactLayout.matches ? 34 : 46);
-      let need = count * perTrack + statusSlot.offsetHeight + inputWrap.offsetHeight + line * 2;
-      let avail;
-      if (compactLayout.matches) {
-        // The compact arena's padding and inter-block margins are tiny and the
-        // numbers here are tuned against that; keep the base comparison as it
-        // was (the +4 slack lives in the threshold below).
-        avail = arena;
-      } else {
-        // Desktop's arena is roomier but so is its chrome: 24px padding top and
-        // bottom, plus the margins under the status slot and tracks and above the
-        // input, add ~100px that clientHeight counts as available but content
-        // can't use. Ignoring it made the fit check think there was room when
-        // there wasn't, so "All tracks" kept the arena scrolling instead of
-        // dropping to the shared track. Count it, and compare against the real
-        // content box (clientHeight minus the arena's own padding).
-        const acs = getComputedStyle(arenaEl);
-        const padY = (parseFloat(acs.paddingTop) || 0) + (parseFloat(acs.paddingBottom) || 0);
-        need +=
-          (parseFloat(getComputedStyle(statusSlot).marginBottom) || 0) +
-          (parseFloat(getComputedStyle(leaderboard).marginBottom) || 0) +
-          (parseFloat(getComputedStyle(inputWrap).marginTop) || 0);
-        avail = arena - padY;
+      const px = (el, ...props) => {
+        const cs = getComputedStyle(el);
+        return props.reduce((sum, prop) => sum + (parseFloat(cs[prop]) || 0), 0);
+      };
+      // Count the chrome around those pieces too (the panel's padding, border
+      // and margins, the gaps between blocks): clientHeight includes that space
+      // but content can't use it, and ignoring it left the arena scrolling
+      // instead of dropping to the shared track.
+      let need = count * perTrack + statusSlot.offsetHeight + line * 2 +
+        px(quoteWrap, "paddingTop", "marginTop") +
+        px(statusSlot, "marginBottom") + px(leaderboard, "marginBottom") +
+        px(stageEl, "marginTop", "marginBottom", "paddingTop", "paddingBottom",
+           "borderTopWidth", "borderBottomWidth");
+      // The input only takes arena height while it's in the panel, not while
+      // it's merged into the bottom bar. (Its compact margin-top is `auto`.)
+      if (inputWrap.parentElement === stageEl) {
+        need += inputWrap.offsetHeight + (compactLayout.matches ? 0 : px(inputWrap, "marginTop"));
       }
+      const avail = arena - px(arenaEl, "paddingTop", "paddingBottom");
       // Hysteresis. The fit is otherwise decided against a single threshold, so a
       // layout sitting right on it - most easily ONE track at extreme zoom - flips
       // between the per-racer and shared designs as tiny per-render height changes
@@ -9668,9 +9780,6 @@
       const root = document.documentElement;
       const panelAlpha = inkNum("--panel-alpha", 1);   // 1 = fully opaque panel
       const hasWall = root.dataset.wall === "1" && !!curBgSrc;
-      // Opaque panel, or no image behind it: the text sits on the designed panel
-      // fill exactly as before - use each theme's own colours, change nothing.
-      if (!hasWall || panelAlpha >= 0.6) { delete root.dataset.ink; return; }
       const wallDim = inkNum("--wall-dim", 0.35);      // 0 .. 0.8
       const isLight = root.dataset.theme === "light";
       const panelLum = isLight ? 0.97 : 0.09;          // luminance of the panel fill
@@ -9678,6 +9787,12 @@
       // If we couldn't read the image, assume a middling luminance for the theme.
       const imgLum = (curBgLum == null) ? (isLight ? 0.5 : 0.25) : curBgLum;
       const dimmed = imgLum * (1 - wallDim) + scrimLum * wallDim;
+      // Text straight on the image, no panel between (the logo).
+      if (hasWall) root.dataset.wallInk = dimmed < 0.5 ? "light" : "dark";
+      else delete root.dataset.wallInk;
+      // Opaque panel, or no image behind it: the text sits on the designed panel
+      // fill exactly as before - use each theme's own colours, change nothing.
+      if (!hasWall || panelAlpha >= 0.6) { delete root.dataset.ink; return; }
       const eff = panelLum * panelAlpha + dimmed * (1 - panelAlpha);
       // Dark background -> light text; bright background -> dark text.
       root.dataset.ink = eff < 0.5 ? "light" : "dark";
@@ -9949,7 +10064,8 @@
     if (focusToggle) {
       focusToggle.addEventListener("click", () => setFocusMode(!focusMode));
     }
-    applyFocusMode();
+    // First applied at the END of this script, not here: on compact layouts it
+    // reaches updateQuoteWindow, which reads bindings declared further down.
 
     // Sound cue toggle (Settings). On by default; persisted per browser.
     function applySoundToggleUi() {
@@ -10444,6 +10560,22 @@
     // Primes --kb-inset (and the ghost-caret redraw that hangs off it) now that
     // every binding it touches exists. See updateKeyboardInset.
     updateKeyboardInset();
+    // Same reason: calling this any earlier threw on every compact layout and
+    // aborted the script before it ever connected.
+    applyFocusMode();
+
+    // The quote's share of the arena changes whenever a neighbour does - a racer
+    // joins, the input appears - without the quote itself being repainted, so
+    // re-fit its window then. Runs before paint, so no half-fitted frame shows.
+    // None of these are sized by the quote, so this can't feed back on itself.
+    if (typeof ResizeObserver === "function") {
+      const refit = new ResizeObserver(() => {
+        updateQuoteWindow();
+        reflowSelfCaret();
+        if (room) renderGhostCarets(room.state);
+      });
+      [arenaEl, statusSlot, leaderboard, inputWrap].forEach((el) => refit.observe(el));
+    }
 
     // Each browser TAB must have its own clientId. It lives in sessionStorage,
     // which is per-tab for a genuinely new tab, but is COPIED into a tab opened

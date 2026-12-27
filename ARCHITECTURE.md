@@ -3975,3 +3975,69 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   used with an image set. `header` now carries `position: relative;
   z-index: 60` unconditionally, restoring the old layering (above the
   sidebar/bottom bar at 40/50, below the compact short-viewport sheet at 70).
+- 2026-12-27: Join Race moved from the sidebar into the typing panel
+  (client-only), after new players kept missing it. On desktop `#joinBtn` now
+  lives in `#statusSlot`, replacing the idle "Waiting for racers" line (which
+  told newcomers to wait when one person joining is what starts a race).
+  - The slot keeps its 74px in every state, so nothing below shifts. Idle or
+    watching a race: button centered. Watching a countdown: beside the number.
+    Results as a spectator: under "Next race in N". Next-race slot / race queue:
+    same spot, muted. Racing: a small "Spectate" in the panel's top-right
+    corner, clear of the countdown/WPM and of a double click on Join.
+  - Placement by state is CSS only (`data-state` on the button, `data-cta` on
+    the slot); the node only moves when the layout crosses the breakpoint
+    (`placeJoinButton`), so a click never costs it focus.
+  - Join is now reachable with the sidebar collapsed or in full-screen view.
+    Auto-continue and Switch Lobby stay in the sidebar.
+  - Compact layouts keep the button in the bottom bar (thumb reach, and it turns
+    into the input there); their idle line now reads "Join to start a race".
+  - Also fixed: since the full-screen view shipped (2026-09-12), every compact
+    layout crashed on load and never connected. `applyFocusMode()` ran before
+    the `showGhosts`/`smoothCaret` declarations it reaches there; its first call
+    now sits at the end of the script. Lesson: load-time calls that touch the
+    quote window belong down there with `updateKeyboardInset()`.
+  - Verified in headless Chrome with two desktop clients (one per theme) through
+    a full race cycle, plus narrow-window, full-screen and phone passes.
+- 2026-12-27: Readability pass (client-only).
+  - Desktop text is larger: race text 20px -> up to 26px (scales with the
+    window), typing box up to 20px, roster/chat 13px -> 15px, small labels up
+    1-2px; the panel widened from 740px to 920px to keep line length. All in one
+    media block that is the exact complement of the compact query, so the
+    height-budgeted compact sizes are untouched.
+  - The sidebar's Auto-continue shows its state with the Settings `.switch`
+    instead of a dot. It's a span; the whole strip is still the button.
+  - Buttons now inherit the page font (they were falling back to Arial). Three
+    fonts remain, each with a role: Space Mono for headings, the system
+    monospace for text you type, the system sans for everything else.
+  - Fixed: `.stage` could not shrink (flex `min-height: auto`), so since the
+    panel was added the quote never windowed on short viewports and the arena
+    scrolled. It now has `min-height: 0`; `tracksTooTall` counts the panel's own
+    padding/margins; a ResizeObserver re-fits the quote when a neighbour resizes.
+  - Fixed: an exactly fitting quote could lose its last line on phones
+    (sub-pixel rounding in `updateQuoteWindow`).
+  - Verified in headless Chrome at 1280x720, 830x560 and 390x844 with one and
+    five racers: no arena overflow, caret line always visible.
+- 2026-12-27: The header above the race view shares the race view's background
+  (client-only). The wall texture moved from `.arena` to `body`, with header and
+  arena clear over it; `header::before` fills only the 320px above the sidebar
+  and continues the sidebar's divider upward, so they read as one column. With
+  the sidebar collapsed, or on compact, the race background takes the whole
+  header; over a wall image those two cases keep the full glass bar for
+  legibility. The logo picks a readable ink over an image via `data-wall-ink`.
+  `#focusToggle` sits in the top corner of that area, left of the sidebar
+  (`position: fixed`, above the header); collapsed and compact keep it below the
+  header.
+  Also tried and removed the same day: "Soft edges" (header, sidebar and panel
+  fading into each other). The user preferred clear edges.
+- 2026-12-27: The immediate-join button label is now "Play!" (was "Join Race"),
+  and the compact idle line "Press Play to start a race". The other states keep
+  their wording ("Join Next Race", "Join Race Queue", ...), since those clicks
+  mean waiting first. Comments and older entries still say "Join Race".
+- 2026-12-27: The page background is one flat color per theme (#26211a dark,
+  #e9dfcb light). The plaster grain, light bloom and vignette are gone: the grain
+  read as an odd pattern. The colors match how the textured wall looked overall.
+- 2026-12-27: The header's average-WPM chip sits at the left edge of the sidebar
+  column, in line with the text below it; avatar, name and gear stay on the right.
+- 2026-12-27: Full-screen typing view keeps the logo. The header stays in the
+  layout but shows only the logo, on the race background, with the restore button
+  in the same row. A phone race too tight to fit still hides it.
