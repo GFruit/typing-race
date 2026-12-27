@@ -150,6 +150,12 @@ export class RaceState extends Schema {
    */
   @type("number") quoteId: number = 0;
 
+  /**
+   * sessionId of the player who starts the races, in a private room (see
+   * RaceRoom's updateHost). Always "" in the lobby.
+   */
+  @type("string") hostId: string = "";
+
   /** Everyone currently connected, keyed by their Colyseus sessionId. */
   @type({ map: Player }) players = new MapSchema<Player>();
 

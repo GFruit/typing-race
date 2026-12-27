@@ -84,7 +84,11 @@
  *     and it closes when the last player leaves, so a link never goes dead.
  *   - Everyone is in the race: arriving opts you in, and finishing keeps you in.
  *     Only pressing Spectate or going AFK takes you out, until you press Play.
+ *   - Races start when the host says so ("startRace"), and results stay up until
+ *     then. Whoever created the room is the host, proven by a secret key (see
+ *     roomCodeFor); while they're away someone else stands in (see updateHost).
  */
+import { createHash, randomBytes } from "crypto";
 import { Room, Client, CloseCode } from "colyseus";
 import { Delayed } from "@colyseus/timer";
 import { RaceState, Player, ChatMessage } from "./schema/RaceState";
@@ -219,9 +223,25 @@ const BOT_WOBBLE_PERIOD_MS = 4000;
 // they don't all leave the line on the same frame.
 const BOT_MAX_START_DELAY_MS = 1200;
 
-// Private room codes, as they appear in the link. The client makes them up (see
-// client/index.html's newRoomCode).
+// Private room codes, as they appear in the link.
 export const ROOM_CODE_PATTERN = /^[a-z0-9]{4,16}$/;
+const ROOM_CODE_CHARS = "abcdefghjkmnpqrstuvwxyz23456789"; // no look-alikes (i/l/1, o/0)
+
+/**
+ * The room code that belongs to a host key. Deriving it means the server can
+ * recognize a room's creator without storing anything, so they're still the host
+ * after the room has closed or the server has restarted.
+ */
+function roomCodeFor(hostKey: string): string {
+  const hash = createHash("sha256").update(hostKey).digest();
+  return Array.from(hash.subarray(0, 8), (b) => ROOM_CODE_CHARS[b % ROOM_CODE_CHARS.length]).join("");
+}
+
+/** A new room's code and the key that makes its creator the host. */
+export function newRoom(): { code: string; hostKey: string } {
+  const hostKey = randomBytes(16).toString("hex");
+  return { code: roomCodeFor(hostKey), hostKey };
+}
 
 export class RaceRoom extends Room {
   // Every open room, by roomId.
@@ -230,6 +250,9 @@ export class RaceRoom extends Room {
   // Set once in onCreate. False for the public lobby.
   private isPrivate = false;
   private code = "";
+  // Sessions that proved they created this room (private rooms only).
+  private ownerSessions = new Set<string>();
+  private hostClientId = ""; // the current host's Player.clientId
 
   // The synchronized state. Do NOT reassign this later; always mutate it
   // (e.g. this.state.players.set(...)), never `this.state = ...`.
@@ -324,6 +347,16 @@ export class RaceRoom extends Room {
 
       this.optIn(player);
       this.onRosterChanged();
+    },
+
+    // The host starts the next race, from the waiting room or from the results.
+    startRace: (client: Client) => {
+      if (client.sessionId !== this.state.hostId) return;
+      if (this.state.phase !== "waiting" && this.state.phase !== "finished") return;
+      const anyoneIn = [...this.state.players.values()].some((p) => p.status !== "watching");
+      if (!anyoneIn) return;
+      if (this.state.phase === "finished") this.resetToWaiting(); // brings in the "queued"
+      this.startCountdown();
     },
 
     // Toggle "auto-join" for this client (see autoRaceSessions): when on,
@@ -739,7 +772,7 @@ export class RaceRoom extends Room {
     return !this.isPrivate || options?.code === this.code;
   }
 
-  onJoin(client: Client, options: { name?: string; clientId?: string; emoji?: string; autoRace?: boolean }) {
+  onJoin(client: Client, options: { name?: string; clientId?: string; emoji?: string; autoRace?: boolean; hostKey?: string }) {
     const player = new Player();
     // The auto-join preference lives client-side (localStorage) and is sent
     // on every join.
@@ -778,9 +811,11 @@ export class RaceRoom extends Room {
     }
 
     this.postSystemMessage(`${player.name} joined the ${this.placeName}.`, player.clientId, false);
-    // A private room's arrival may start a race, and a dropped duplicate may have
-    // been in one.
-    this.onRosterChanged();
+    if (this.isPrivate && options?.hostKey && roomCodeFor(String(options.hostKey)) === this.code) {
+      this.ownerSessions.add(client.sessionId);
+    }
+    this.updateHost();
+    this.onRosterChanged(); // a dropped duplicate may have been racing
     console.log(`[RaceRoom] ${player.name} joined, ${this.state.players.size} online`);
   }
 
@@ -828,6 +863,8 @@ export class RaceRoom extends Room {
     // Forget their auto-join preference for this room; a returning client
     // re-asserts it on its next join (see onJoin).
     this.autoRaceSessions.delete(client.sessionId);
+    this.ownerSessions.delete(client.sessionId);
+    this.updateHost();
     // The room outlives its visitors, so when the last real one leaves, drop the
     // admin's test setup - otherwise bots would race on forever for the next one.
     if (this.state.players.size === this.botSessions.size) {
@@ -852,6 +889,29 @@ export class RaceRoom extends Room {
     return this.isPrivate ? "room" : "lobby";
   }
 
+  /**
+   * Keeps a private room's host someone who is here: its creator if they are,
+   * otherwise whoever has been here longest, until the creator is back.
+   */
+  private updateHost() {
+    if (!this.isPrivate) return;
+    const players = this.state.players;
+    const here = [...players.keys()].filter((id) => !this.isBot(id));
+    const owner = here.find((id) => this.ownerSessions.has(id));
+    const current = this.state.hostId;
+    // Not replaced by a second tab of their own.
+    if (players.has(current) && (!owner || this.ownerSessions.has(current))) return;
+
+    const connected = (id: string) => this.clients.some((c) => c.sessionId === id);
+    const next = owner ?? here.find(connected) ?? here[0] ?? "";
+    const player = players.get(next);
+    const isNews = !!this.hostClientId && !!player && player.clientId !== this.hostClientId;
+    this.state.hostId = next;
+    this.hostClientId = player?.clientId ?? "";
+    // Marked `left` with nobody attached, so clients always show it.
+    if (isNews) this.postSystemMessage(`${player!.name} is now the host.`, "", true);
+  }
+
   /** Puts a player in the race being set up, or in the next one if it's too late. */
   private optIn(player: Player) {
     // A live race, a results screen, or a countdown too far along to join all
@@ -868,8 +928,8 @@ export class RaceRoom extends Room {
 
     // One racer is enough to start, however many people are watching. Once
     // running, only EVERY racer dropping out resets it; losing some continues
-    // with whoever's left.
-    if (this.state.phase === "waiting" && racerCount >= 1) {
+    // with whoever's left. In a private room the host starts it instead.
+    if (this.state.phase === "waiting" && racerCount >= 1 && !this.isPrivate) {
       this.startCountdown();
     } else if (this.state.phase === "countdown" && racerCount === 0) {
       this.cancelCountdown();
@@ -1074,7 +1134,9 @@ export class RaceRoom extends Room {
     }
 
     this.state.phase = "finished";
-    this.startResultsCountdown();
+    this.state.countdown = 0;
+    // In a private room the results stay up until the host starts the next race.
+    if (!this.isPrivate) this.startResultsCountdown();
     console.log(`[RaceRoom] race finished`);
   }
 
@@ -1113,7 +1175,6 @@ export class RaceRoom extends Room {
    * Called once, when the results countdown ends (see startResultsCountdown).
    */
   private demoteFinishedRacers() {
-    if (this.isPrivate) return; // everyone stays in
     this.state.players.forEach((p, sessionId) => {
       if (p.status !== "racing") return;
       if (this.isBot(sessionId) || this.autoRaceSessions.has(sessionId)) return;

@@ -1367,24 +1367,24 @@
     /* --- Keys: every button that does something --------------------------------
        A flat top with a solid side below it. Pressing sinks the key by the same
        distance the side shrinks. Neutral by default; crimson for the actions
-       that matter: Play (until you're in - data-racing), Send, Create room, and the admin
+       that matter: Play (until you're in - data-racing), Send, Create room, Start race, and the admin
        panel's main buttons. */
-    .btn, .btn-send, .btn-corner, .test-buttons button {
+    .btn, .btn-send, .btn-corner, .btn-start, .test-buttons button {
       --lip: rgb(var(--k-lip)); --travel: 3px;
       border: 0; cursor: pointer; background: var(--k-key); color: var(--k-key-ink);
       box-shadow: 0 var(--travel) 0 var(--lip);
       transition: transform .06s ease-out, box-shadow .06s ease-out, filter .15s ease-out;
     }
-    .btn:not([data-racing="1"]), .btn-send, .btn-corner, .test-buttons button:not(.secondary) {
+    .btn:not([data-racing="1"], [data-state="racing"]), .btn-send, .btn-corner, .btn-start, .test-buttons button:not(.secondary) {
       --lip: var(--k-accent-lip);
       background: var(--c-accent); color: var(--c-on-accent);
     }
-    :is(.btn, .btn-send, .btn-corner, .test-buttons button):not(:disabled):hover { filter: brightness(1.07); }
-    :is(.btn, .btn-send, .btn-corner, .test-buttons button):not(:disabled):active {
+    :is(.btn, .btn-send, .btn-corner, .btn-start, .test-buttons button):not(:disabled):hover { filter: brightness(1.07); }
+    :is(.btn, .btn-send, .btn-corner, .btn-start, .test-buttons button):not(:disabled):active {
       transform: translateY(calc(var(--travel) - 1px)); box-shadow: 0 1px 0 var(--lip); filter: none;
     }
     @media (prefers-reduced-motion: reduce) {
-      .btn, .btn-send, .btn-corner, .test-buttons button { transition: none; }
+      .btn, .btn-send, .btn-corner, .btn-start, .test-buttons button { transition: none; }
     }
 
     /* The Play button. Size and corners come from its container: #statusSlot or
@@ -1483,6 +1483,35 @@
        top-right corner. */
     .stage > .btn-corner { top: 12px; right: 12px; bottom: auto; z-index: 1; padding: 8px 10px; }
     .stage > .btn-corner span { display: none; }
+
+    /* The host's controls in a private room, shown while they decide when to start:
+       the Start button (with who's in below it) where Play is in the lobby, and
+       the invite link in the typing box's place. */
+    #hostStart { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    #hostStart[hidden], #roomInvite[hidden] { display: none; }
+    .btn-start {
+      --travel: 5px !important;
+      min-width: 210px; padding: 11px 28px; border-radius: 10px; font-size: 17px; font-weight: 650;
+    }
+    .btn-start:disabled { opacity: .5; cursor: default; }
+    .btn-start:focus-visible { outline: 2px solid var(--c-info); outline-offset: 2px; }
+    #hostStartNote { font-size: 13px; line-height: 1; color: var(--c-mute); }
+    #statusSlot[data-cta="row"]:has(> #hostStart:not([hidden])) { flex-direction: row; gap: 28px; }
+    #roomInvite {
+      display: flex; align-items: center; gap: 12px;
+      width: 100%; max-width: 640px; margin-top: 18px; padding: 8px 10px 10px 16px;
+      background: rgba(var(--k-field), var(--panel-alpha, 1));
+      border: 1px solid var(--k-field-edge); border-radius: 8px;
+    }
+    #roomInviteLink {
+      flex: 1 1 0; width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      font-family: var(--font-type); font-size: 16px; user-select: all;
+    }
+    #roomInvite .btn-start { --travel: 3px !important; min-width: 0; padding: 7px 14px; border-radius: 8px; font-size: 14px; flex-shrink: 0; }
+    @media (max-width: 500px) { #roomInvite { padding-left: 12px; gap: 8px; } #roomInviteLink { font-size: 13px; } }
+    html[data-theme="light"] #hostStartNote { color: var(--l-soft); }
+    html[data-ink="light"] :is(#hostStartNote, #roomInviteLink) { color: #ffffff; }
+    html[data-ink="dark"] :is(#hostStartNote, #roomInviteLink) { color: #111213; }
 
     /* In the lobby the sidebar's top row holds Auto-join. In a private room
        (html[data-room]) everyone is always in, so it holds the invite link and
@@ -1662,7 +1691,7 @@
            (min-width: 820.02px) and (pointer: fine),
            (min-width: 820.02px) and (pointer: none) {
       .stage { max-width: 920px; }
-      #leaderboard, #quoteWrap, #quote, #inputWrap { max-width: 820px; }
+      #leaderboard, #quoteWrap, #quote, #inputWrap, #roomInvite { max-width: 820px; }
       #quote { font-size: clamp(20px, min(2.05vw, 3.4vh), 26px); }
       #typeInput { font-size: clamp(17px, 1.6vw, 20px); }
       #startHint, #errorNotice { font-size: 16px; }
@@ -3139,6 +3168,11 @@
           <div class="readout-number">0</div>
           <div class="readout-cap" id="readoutBottom">WPM</div>
         </div>
+        <!-- Private rooms, for the host only (see render). -->
+        <div id="hostStart" hidden>
+          <button id="hostStartBtn" class="btn-start" type="button">Start race</button>
+          <div id="hostStartNote"></div>
+        </div>
         <!-- Desktop home of the join button; compact layouts move it into
              #mobileBar (see placeJoinButton). The badge carries the race-queue
              position ("#2") when you're in line; it's absolutely positioned so
@@ -3183,6 +3217,10 @@
                scroller, so it follows the compact layout's windowing. -->
           <div id="selfCaret"></div>
         </div>
+      </div>
+      <div id="roomInvite" hidden>
+        <span id="roomInviteLink"></span>
+        <button id="roomInviteCopy" class="btn-start" type="button">Copy link</button>
       </div>
       <div id="inputWrap">
         <!-- autocorrect/autocapitalize/spellcheck are all off because a phone
@@ -3407,6 +3445,9 @@
     // are ordinary page loads.
     const roomCode = (location.pathname.match(/^\/r\/([a-z0-9]+)\/?$/i) || [])[1]?.toLowerCase() || null;
     if (roomCode) document.documentElement.dataset.room = "1";
+    // Rooms I created, by code: the key that makes me the host there. Kept for
+    // good, so a link can be reused.
+    const HOST_KEY_PREFIX = "typingRace.hostKey.";
     // Mirrors RaceRoom.ts's JOIN_CUTOFF_SECONDS. The server decides; this only
     // lets the join button say up front which race a click gets you into - the
     // one being counted down to, or the one after it.
@@ -4056,6 +4097,10 @@
     // --- Elements -------------------------------------------------------------
     const joinBtn    = document.getElementById("joinBtn");
     const joinBtnLabel = document.getElementById("joinBtnLabel");
+    const hostStart = document.getElementById("hostStart");
+    const hostStartBtn = document.getElementById("hostStartBtn");
+    const hostStartNote = document.getElementById("hostStartNote");
+    const roomInvite = document.getElementById("roomInvite");
     const createRoomBtn = document.getElementById("createRoomBtn");
     const racersList = document.getElementById("racersList");
     const spectatorsList = document.getElementById("spectatorsList");
@@ -5850,7 +5895,9 @@
         // per code (see RaceRoom.ts), so this always lands back in the same place.
         if (!initialRoom) {
           initialRoom = roomCode
-            ? await client.joinOrCreate("private_room", { ...opts, code: roomCode })
+            ? await client.joinOrCreate("private_room", {
+                ...opts, code: roomCode, hostKey: localStorage.getItem(HOST_KEY_PREFIX + roomCode) || undefined,
+              })
             : await client.joinOrCreate("race_room", opts);
         }
 
@@ -5961,7 +6008,7 @@
         const entry = {
           sessionId, name: p.name, me: sessionId === room.sessionId,
           progress: p.progress, wpm: p.wpm, finished: p.finished, place: p.place, afk: p.afk,
-          emoji: p.emoji, slotOrder: p.slotOrder,
+          emoji: p.emoji, slotOrder: p.slotOrder, host: sessionId === state.hostId,
         };
         // The sidebar's "Racers" is everyone who has opted in, including those
         // in the NEXT race (tagged as such); "Watching" is everyone else.
@@ -6101,6 +6148,9 @@
       const iAmRacing = !!me && me.status === "racing";
       const iAmQueued = !!me && me.status === "queued";
       const iAmIn = iAmRacing || iAmQueued; // this race or the next
+      // Private room, between races: nothing happens until the host starts one.
+      const awaitingHost = !!roomCode && (state.phase === "waiting" || state.phase === "finished");
+      const iStart = awaitingHost && state.hostId === room.sessionId;
       // Mirrors RaceRoom's acceptsNewRacers(): would opting in right now put me
       // in the race being set up, or in the one after it?
       const canJoinNow =
@@ -6132,7 +6182,8 @@
       // Placement within the typing panel (desktop only - see the #statusSlot
       // .btn CSS): racing tucks it into the corner; watching a countdown puts
       // it beside the number.
-      joinBtn.dataset.state = iAmRacing ? "racing" : "idle";
+      // The corner is also where it goes when the host's Start button is up.
+      joinBtn.dataset.state = (iAmRacing || iStart) ? "racing" : "idle";
       createRoomBtn.hidden = iAmIn;
       statusSlot.dataset.cta = (state.phase === "countdown" && !iAmRacing) ? "row" : "";
       // Nothing about my status goes in the header: the button above says it
@@ -6192,7 +6243,21 @@
       // moves to the corner clock (raceTimer). Otherwise the banner is the
       // visible status line. innerHTML for the waiting state only: it carries
       // the animated dots (plain text elsewhere, so nothing is injectable).
-      phaseBanner.dataset.phase = state.phase;
+      hostStart.hidden = roomInvite.hidden = !iStart;
+      if (iStart) {
+        const count = rosterRacers.length;
+        const which = state.phase === "finished" ? "the next race" : "the race";
+        hostStartBtn.textContent = state.phase === "finished" ? "Start next race" : "Start race";
+        hostStartBtn.disabled = !connected || count === 0;
+        hostStartNote.textContent =
+          state.players.size === 1 ? "Only you are here, share the link below" :
+          count === 0 ? `Nobody is in ${which} yet` :
+          count === 1 ? `1 player in ${which}` : `${count} players in ${which}`;
+        if (showWpmNow) statusSlot.dataset.cta = "row"; // my result beside it
+      }
+
+      // "host": the wait for the host, which desktop shows (unlike "waiting").
+      phaseBanner.dataset.phase = awaitingHost && iAmIn ? "host" : state.phase;
       // The ghost-caret top band (#quoteTopMask) only has an outgoing text
       // sliver to hide while the quote is actually being scrolled through a
       // race - racing, or held on the results screen where it stopped. Idle
@@ -6202,7 +6267,14 @@
       // --quote-mask CSS.
       document.documentElement.dataset.raceLive =
         (state.phase === "racing" || state.phase === "finished") ? "1" : "0";
-      if (state.phase === "finished") {
+      if (awaitingHost && (iAmIn || state.phase === "finished")) {
+        const host = state.players.get(state.hostId);
+        const text = `Waiting for ${host ? host.name : "the host"} to start`;
+        if (phaseBanner.textContent !== text) {
+          phaseBanner.innerHTML = '<span class="dots"><i></i><i></i><i></i></span>';
+          phaseBanner.prepend(text);
+        }
+      } else if (state.phase === "finished") {
         phaseBanner.textContent = `Next race in ${state.countdown}…`;
       } else if (state.phase !== "racing" && state.phase !== "countdown") {
         // Only rebuild when it isn't already the waiting banner: render() runs
@@ -6213,14 +6285,14 @@
         // else is needed, joining is what starts the race. Only ever seen on
         // compact layouts - on desktop the Join button stands here instead.
         if (!iAmIn) {
-          phaseBanner.textContent = "Press Play to start a race";
+          phaseBanner.textContent = roomCode ? "Press Play to join the race" : "Press Play to start a race";
         } else if (!phaseBanner.querySelector(".dots")) {
           phaseBanner.innerHTML =
             'Waiting for racers<span class="dots"><i></i><i></i><i></i></span>';
         }
       }
       phaseBanner.style.display =
-        (state.phase === "racing" || showWpmNow || showCountdownNow) ? "none" : "inline-block";
+        (state.phase === "racing" || showWpmNow || showCountdownNow || iStart) ? "none" : "inline-block";
 
       // Big readout. The countdown wins while it's running; otherwise it's the
       // WPM. Both captions stay laid out either way (only their opacity is
@@ -6281,9 +6353,9 @@
       if (state.phase === "racing") {
         raceTimer.dataset.visible = "1";
         raceTimer.textContent = formatTime(state.countdown);
-      } else if (state.phase === "finished" && showWpmNow) {
+      } else if (state.phase === "finished" && showWpmNow && !iStart) {
         raceTimer.dataset.visible = "1";
-        raceTimer.textContent = `Next race in ${state.countdown}…`;
+        raceTimer.textContent = awaitingHost ? "Waiting for the host…" : `Next race in ${state.countdown}…`;
       } else {
         raceTimer.dataset.visible = "0";
       }
@@ -6297,7 +6369,8 @@
       // type; it only actually accepts input once racing starts. Typing has
       // zero effect before then, and the server ignores typeProgress outside
       // "racing" regardless.
-      const inputArmed = iAmRacing && state.phase !== "finished" && !(me && me.finished);
+      // The host sees the invite link in its place until they start the race.
+      const inputArmed = iAmRacing && state.phase !== "finished" && !(me && me.finished) && !iStart;
       // Warm-up typing (opt-in Setting): during the countdown a racer may type
       // along with the quote as practice. It's purely local - sendProgress sends
       // nothing before the race is live, and the box is wiped at the gun below -
@@ -6315,7 +6388,7 @@
       // countdown, which turns "tap the box before every race" into "tap it
       // once when you join". The guards in beforeinput/sendProgress are what
       // keep it inert while it's parked like this.
-      const keyboardParked = isTouchMode() && iAmRacing && !inputArmed;
+      const keyboardParked = isTouchMode() && iAmRacing && !inputArmed && !iStart;
       const showInputBox = inputArmed || keyboardParked;
       typeInput.dataset.visible = showInputBox ? "1" : "0";
       inputWrap.dataset.visible = showInputBox ? "1" : "0";
@@ -6701,7 +6774,7 @@
       let s = "";
       for (const p of people) {
         s += p.sessionId + "\x1f" + (p.emoji || "") + "\x1f" + p.name +
-             "\x1f" + (p.me ? 1 : 0) + "\x1f" + (p.tag || "") + "\x1e";
+             "\x1f" + (p.me ? 1 : 0) + (p.host ? "h" : "") + "\x1f" + (p.tag || "") + "\x1e";
       }
       return s;
     }
@@ -6750,6 +6823,12 @@
         li.appendChild(nameSpan);
         // "next race" - see .roster-tag. Mine is tinted like the rest of my
         // own identity in the UI.
+        if (person.host) {
+          const tag = document.createElement("span");
+          tag.className = "roster-tag" + (person.me ? " mine" : "");
+          tag.textContent = "host";
+          li.appendChild(tag);
+        }
         if (person.tag) {
           const tag = document.createElement("span");
           tag.className = "roster-tag" + (person.me ? " mine" : "");
@@ -7430,13 +7509,26 @@
       // up, and if the join can't seat us it drops it again. This runs AFTER
       // setSheetOpen, whose modal-close hands focus back to the opener button -
       // focusing here last is what wins and keeps the keyboard tied to the input.
-      if (isTouchMode() && !iAmIn && joinSeatsNow) {
-        raceInputShowing = true;
-        inputWrap.dataset.visible = "1";
-        typeInput.dataset.visible = "1";
-        typeInput.disabled = false;
-        placeInputBar();
-        typeInput.focus();
+      if (isTouchMode() && !iAmIn && joinSeatsNow) raiseTypingKeyboard();
+    };
+
+    function raiseTypingKeyboard() {
+      raceInputShowing = true;
+      inputWrap.dataset.visible = "1";
+      typeInput.dataset.visible = "1";
+      typeInput.disabled = false;
+      placeInputBar();
+      typeInput.focus();
+    }
+
+    hostStartBtn.onclick = () => {
+      if (!room) return;
+      room.send("startRace");
+      setSheetOpen(false);
+      // Same reason as above: this tap is the only chance to raise it.
+      if (isTouchMode() && joinBtn.dataset.racing === "1") {
+        hostStart.hidden = roomInvite.hidden = true;
+        raiseTypingKeyboard();
       }
     };
 
@@ -9253,34 +9345,41 @@
       if (room) room.send("setAutoRace", { on: autoJoin });
     };
 
-    // Private rooms (see roomCode). A room exists as soon as someone opens its
-    // link, so creating one is just going to a new code.
-    function newRoomCode() {
-      const chars = "abcdefghjkmnpqrstuvwxyz23456789"; // no look-alikes (i/l/1, o/0)
-      let code = "";
-      while (code.length < 6) {
-        const n = crypto.getRandomValues(new Uint8Array(1))[0] & 31;
-        if (n < chars.length) code += chars[n];
+    // Private rooms (see roomCode). The server hands out a code and my host key; the
+    // room opens when I follow the link.
+    createRoomBtn.onclick = async () => {
+      createRoomBtn.disabled = true;
+      try {
+        const { code, hostKey } = await (await fetch("/rooms", { method: "POST" })).json();
+        localStorage.setItem(HOST_KEY_PREFIX + code, hostKey);
+        location.assign("/r/" + code);
+      } catch (e) {
+        console.error(e);
       }
-      return code;
-    }
-    createRoomBtn.onclick = () => location.assign("/r/" + newRoomCode());
+      createRoomBtn.disabled = false; // also for coming back with the back button
+    };
     document.getElementById("leaveRoomBtn").onclick = () => location.assign("/");
 
-    const copyLinkLabel = document.getElementById("copyLinkLabel");
-    let copyLinkTimer = 0;
-    document.getElementById("copyLinkBtn").onclick = async () => {
-      const link = `${location.origin}/r/${roomCode}`;
-      try {
-        await navigator.clipboard.writeText(link);
-      } catch (e) {
-        prompt("Copy this link:", link); // clipboard blocked by the browser
-        return;
-      }
-      copyLinkLabel.textContent = "Link copied";
-      clearTimeout(copyLinkTimer);
-      copyLinkTimer = setTimeout(() => { copyLinkLabel.textContent = "Copy room link"; }, 2000);
-    };
+    const roomLink = `${location.origin}/r/${roomCode}`;
+    document.getElementById("roomInviteLink").textContent = roomLink.replace(/^https?:\/\//, "");
+    // `label` is the element whose text says "Link copied" for a moment.
+    function wireCopyLink(button, label) {
+      const text = label.textContent;
+      let timer = 0;
+      button.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(roomLink);
+        } catch (e) {
+          prompt("Copy this link:", roomLink); // clipboard blocked by the browser
+          return;
+        }
+        label.textContent = "Link copied";
+        clearTimeout(timer);
+        timer = setTimeout(() => { label.textContent = text; }, 2000);
+      };
+    }
+    wireCopyLink(document.getElementById("copyLinkBtn"), document.getElementById("copyLinkLabel"));
+    wireCopyLink(document.getElementById("roomInviteCopy"), document.getElementById("roomInviteCopy"));
 
     // Track display picker (Settings): "default" (a stacked track per racer,
     // the original design), "shared" (one big track, everyone's caret on it -
@@ -9342,6 +9441,7 @@
       if (inputWrap.parentElement === stageEl) {
         need += inputWrap.offsetHeight + (compactLayout.matches ? 0 : px(inputWrap, "marginTop"));
       }
+      if (!roomInvite.hidden) need += roomInvite.offsetHeight + px(roomInvite, "marginTop");
       const avail = arena - px(arenaEl, "paddingTop", "paddingBottom");
       // Hysteresis. The fit is otherwise decided against a single threshold, so a
       // layout sitting right on it - most easily ONE track at extreme zoom - flips
@@ -10626,7 +10726,7 @@
     if (document.fonts) document.fonts.addEventListener("loadingdone", refitQuote);
     if (typeof ResizeObserver === "function") {
       const refit = new ResizeObserver(refitQuote);
-      [arenaEl, statusSlot, leaderboard, inputWrap].forEach((el) => refit.observe(el));
+      [arenaEl, statusSlot, leaderboard, inputWrap, roomInvite].forEach((el) => refit.observe(el));
     }
 
     // Each browser TAB must have its own clientId. It lives in sessionStorage,

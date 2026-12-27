@@ -43,6 +43,12 @@ race state and stats; clients only send *intents* (e.g. "I want to race",
   it, and it closes when empty, so links never go dead. Everyone is in the race:
   arriving opts you in and finishing keeps you in; only Spectate or going AFK
   takes you out, until you press Play.
+  - Only the host (`RaceState.hostId`) starts races (`"startRace"`), and results
+    stay up until they do. The host is whoever created the room: `POST /rooms`
+    hands out a secret key plus the code derived from it, so the server can
+    recognize them without storing anything. The client keeps the key in
+    `localStorage` (`typingRace.hostKey.<code>`). While they're away, whoever has
+    been in the room longest stands in.
 - **RaceState** (the synchronized state, in `schema/RaceState.ts`):
   - `phase: string`, room lifecycle: `"waiting" | "countdown" | "racing" | "finished"`.
   - `countdown: number`, reused for two waits: seconds until the race starts
@@ -182,10 +188,11 @@ The scaffold may instead generate the older `@colyseus/tools` style with
         bots on desktop and phone.
 - [ ] **Private rooms** (for streamers and friend groups).
   - [x] Create and join by link, with everyone automatically in the race.
-  - [ ] Host: only they start the race; keeps the role through a refresh.
+  - [x] Host: only they start the race; keeps the role through a refresh.
   - [ ] Load test with hundreds of real connections; a racer list that works at
         that size.
-  - [ ] Moderation: kick players, turn chat off.
+  - [ ] Moderation: kick players, turn chat off. Also stop sharing `clientId` with
+        everyone: joining with someone else's kicks them out.
 - [x] **Step 6: Mobile.** A compact layout for phones (client-only, no server
       or schema changes). The wide layout is deliberately untouched - see the
       Status log entry for the breakpoint and what it rearranges.
@@ -4132,10 +4139,13 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   race: red like Play but smaller, so a first-time visitor finds it. Compact
   layouts show only its icon, in the typing panel's top-right corner. Inside
   a room the sidebar's top row holds "Copy room link" and the way back to the lobby instead.
-  Moving between the two is a normal page load. Races still start by themselves
-  until the host step is built.
+  Moving between the two is a normal page load.
   - The reconnect token is stored per room, so opening a room in the lobby's tab
     can't resume the lobby session.
   - Typing during a race now always reaches the typing box. On PCs that report
     themselves as touchscreens it only got focus after a mouse movement, which
     someone arriving by link may never make.
+- 2026-12-27: Private rooms, second step: the host starts the races (see Core
+  model). While they decide, the host sees "Start race" with the number of players
+  where Play normally is, and the invite link in the typing box's place; everyone
+  else sees who they're waiting for. The host can spectate and still start races.

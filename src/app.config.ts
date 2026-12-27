@@ -5,7 +5,7 @@
 import path from "path";
 import express from "express";
 import { defineServer, defineRoom, WebSocketTransport } from "colyseus";
-import { RaceRoom, ROOM_CODE_PATTERN } from "./rooms/RaceRoom";
+import { RaceRoom, ROOM_CODE_PATTERN, newRoom } from "./rooms/RaceRoom";
 
 // Dead-connection detection via ping/pong. This is the ONLY way we notice a
 // client that vanished ABRUPTLY (a crash, an incognito teardown, or - behind a
@@ -55,6 +55,9 @@ export const server = defineServer({
       }
       res.sendStatus(204);
     });
+    // "Create room": hands out a code and the key that makes its creator the host.
+    // The room itself opens when they follow the link.
+    app.post("/rooms", (_req, res) => { res.json(newRoom()); });
     // Private room links. Same page as the lobby; the client reads the code from
     // the URL. Anything that isn't a valid code goes to the lobby.
     app.get("/r/:code", (req, res) => {
