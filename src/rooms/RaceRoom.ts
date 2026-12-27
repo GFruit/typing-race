@@ -87,9 +87,11 @@
  *   - Races start when the host says so ("startRace"), and results stay up until
  *     then. Whoever created the room is the host, proven by a secret key (see
  *     roomCodeFor); while they're away someone else stands in (see updateHost).
+ *   - Only the creator, not a stand-in, can kick players and turn chat off
+ *     ("kick", "setChat").
  */
 import { createHash, randomBytes } from "crypto";
-import { Room, Client, CloseCode } from "colyseus";
+import { Room, Client, CloseCode, ServerError } from "colyseus";
 import { Delayed } from "@colyseus/timer";
 import { RaceState, Player, ChatMessage } from "./schema/RaceState";
 import { Encoder } from "@colyseus/schema";
@@ -257,6 +259,9 @@ export function newRoom(): { code: string; hostKey: string } {
   return { code: roomCodeFor(hostKey), hostKey };
 }
 
+// How onAuth refuses someone who was kicked. client/index.html checks for it.
+const KICKED_CODE = 4403;
+
 /** The id other players know a browser tab by. */
 function publicIdFor(clientId: string): string {
   return createHash("sha256").update(clientId).digest("hex").slice(0, 32);
@@ -272,6 +277,11 @@ export class RaceRoom extends Room {
   // Sessions that proved they created this room (private rooms only).
   private ownerSessions = new Set<string>();
   private hostPublicId = ""; // the current host's Player.publicId
+  // Which browser each session is in, and the browsers that were kicked. The id is
+  // made up by the browser, so a private window gets around it. Forgotten when the
+  // room closes.
+  private browserBySession = new Map<string, string>();
+  private kickedBrowsers = new Set<string>();
 
   // The synchronized state. Do NOT reassign this later; always mutate it
   // (e.g. this.state.players.set(...)), never `this.state = ...`.
@@ -385,6 +395,29 @@ export class RaceRoom extends Room {
       this.startCountdown();
     },
 
+    // The creator removes a player, who can't come back while the room is open.
+    kick: (client: Client, payload: { id?: string }) => {
+      if (!this.ownerSessions.has(client.sessionId)) return;
+      const id = String(payload?.id ?? "");
+      if (!this.state.players.has(id) || this.ownerSessions.has(id)) return;
+      if (this.isBot(id)) {
+        this.removeBot(id);
+      } else {
+        const browser = this.browserBySession.get(id);
+        if (browser) this.kickedBrowsers.add(browser);
+        // Their other tabs go too.
+        const out = [...this.state.players.keys()].filter((other) => other === id ||
+          (!!browser && this.browserBySession.get(other) === browser && !this.ownerSessions.has(other)));
+        for (const other of out) this.removeKicked(other);
+      }
+      this.onRosterChanged();
+    },
+
+    // The creator turns chat off for everyone else, or back on.
+    setChat: (client: Client, payload: { on?: boolean }) => {
+      if (this.ownerSessions.has(client.sessionId)) this.state.chatOff = !payload?.on;
+    },
+
     // Toggle "auto-join" for this client (see autoRaceSessions): when on,
     // the player is kept racing back-to-back rather than dropped to spectating
     // when a race ends. Pure preference - it changes nothing about the current
@@ -429,6 +462,7 @@ export class RaceRoom extends Room {
     sendChat: (client: Client, payload: { text?: string }) => {
       const player = this.state.players.get(client.sessionId);
       if (!player) return;
+      if (this.state.chatOff && !this.ownerSessions.has(client.sessionId)) return;
       const text = (payload?.text ?? "").toString().trim().slice(0, CHAT_MESSAGE_MAX_LENGTH);
       if (!text) return;
 
@@ -848,11 +882,36 @@ export class RaceRoom extends Room {
   }
 
   /** A private room only lets in people who know its code. */
-  onAuth(_client: Client, options: { code?: string }) {
-    return !this.isPrivate || options?.code === this.code;
+  onAuth(_client: Client, options: { code?: string; clientId?: string; browserId?: string; hostKey?: string }) {
+    if (!this.isPrivate) return true;
+    if (options?.code !== this.code) return false;
+    // Never the creator, who may share a browser with a tab they kicked.
+    if (this.kickedBrowsers.has(this.browserOf(options)) && !this.isOwner(options)) {
+      throw new ServerError(KICKED_CODE, "The host removed you from this room.");
+    }
+    return true;
   }
 
-  onJoin(client: Client, options: { name?: string; clientId?: string; emoji?: string; autoRace?: boolean; hostKey?: string }) {
+  /** Which browser is joining; just the tab, if the client doesn't say. */
+  private browserOf(options: { clientId?: string; browserId?: string }): string {
+    return String(options?.browserId || options?.clientId || "").slice(0, 64);
+  }
+
+  /** Whether they're joining with the key of whoever created this private room. */
+  private isOwner(options: { hostKey?: string }): boolean {
+    return this.isPrivate && !!options?.hostKey && roomCodeFor(String(options.hostKey)) === this.code;
+  }
+
+  /** Takes a kicked player out and closes their connection. onLeave cleans up the rest. */
+  private removeKicked(sessionId: string) {
+    const player = this.state.players.get(sessionId)!;
+    this.postSystemMessage(`${player.name} was kicked by the host.`, player.publicId, true);
+    this.state.players.delete(sessionId);
+    // Undefined if their connection had just dropped; then onReconnect does it.
+    this.clients.find((c) => c.sessionId === sessionId)?.leave(CloseCode.CONSENTED);
+  }
+
+  onJoin(client: Client, options: { name?: string; clientId?: string; browserId?: string; emoji?: string; autoRace?: boolean; hostKey?: string }) {
     const player = new Player();
     // The auto-join preference lives client-side (localStorage) and is sent
     // on every join.
@@ -891,9 +950,8 @@ export class RaceRoom extends Room {
     }
 
     this.postSystemMessage(`${player.name} joined the ${this.placeName}.`, player.publicId, false);
-    if (this.isPrivate && options?.hostKey && roomCodeFor(String(options.hostKey)) === this.code) {
-      this.ownerSessions.add(client.sessionId);
-    }
+    this.browserBySession.set(client.sessionId, this.browserOf(options));
+    if (this.isOwner(options)) this.ownerSessions.add(client.sessionId);
     this.updateHost();
     this.onRosterChanged(); // a dropped duplicate may have been racing
     console.log(`[RaceRoom] ${player.name} joined, ${this.state.players.size} online`);
@@ -935,6 +993,13 @@ export class RaceRoom extends Room {
 
   onReconnect(client: Client) {
     const player = this.state.players.get(client.sessionId);
+    if (!player) {
+      // Kicked, or replaced by a newer session, while the connection was down. Closing
+      // it once they're fully back tells the client right away; refusing them would
+      // leave it retrying for a minute.
+      this.clock.setTimeout(() => client.leave(CloseCode.CONSENTED), 500);
+      return;
+    }
     console.log(`[RaceRoom] ${player?.name ?? client.sessionId} reconnected`);
   }
 
@@ -942,13 +1007,14 @@ export class RaceRoom extends Room {
     // Reached either for a consented leave, or once a dropped client's
     // reconnection window (see onDrop) elapses without them coming back.
     const player = this.state.players.get(client.sessionId);
-    // Already gone if onJoin dropped it as a stale duplicate.
+    // Already gone if onJoin dropped it as a stale duplicate, or if it was kicked.
     if (player) this.postSystemMessage(`${player.name} left the ${this.placeName}.`, player.publicId, true);
     this.state.players.delete(client.sessionId);
     // Forget their auto-join preference for this room; a returning client
     // re-asserts it on its next join (see onJoin).
     this.autoRaceSessions.delete(client.sessionId);
     this.ownerSessions.delete(client.sessionId);
+    this.browserBySession.delete(client.sessionId);
     this.updateHost();
     // The room outlives its visitors, so when the last real one leaves, drop the
     // admin's test setup - otherwise bots would race on forever for the next one.

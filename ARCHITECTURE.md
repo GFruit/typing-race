@@ -50,6 +50,8 @@ race state and stats; clients only send *intents* (e.g. "I want to race",
     recognize them without storing anything. The client keeps the key in
     `localStorage` (`typingRace.hostKey.<code>`). While they're away, whoever has
     been in the room longest stands in.
+  - Only the creator, not a stand-in, can kick players (`"kick"`) and turn chat off
+    for everyone else (`"setChat"`, `RaceState.chatOff`).
 - **RaceState** (the synchronized state, in `schema/RaceState.ts`):
   - `phase: string`, room lifecycle: `"waiting" | "countdown" | "racing" | "finished"`.
   - `countdown: number`, reused for two waits: seconds until the race starts
@@ -193,14 +195,14 @@ The scaffold may instead generate the older `@colyseus/tools` style with
         holds and the race queue removed.
   - [x] Layout for a crowded lobby: a scrolling racer list, checked with 10-20
         bots on desktop and phone.
-- [ ] **Private rooms** (for streamers and friend groups).
+- [x] **Private rooms** (for streamers and friend groups).
   - [x] Create and join by link, with everyone automatically in the race.
   - [x] Host: only they start the race; keeps the role through a refresh.
   - [x] Load test with hundreds of real connections; a racer list that works at
         that size.
   - [x] Stop sharing `clientId` with everyone: joining with someone else's kicked
         them out.
-  - [ ] Moderation: kick players, turn chat off.
+  - [x] Moderation: kick players, turn chat off.
 - [x] **Step 6: Mobile.** A compact layout for phones (client-only, no server
       or schema changes). The wide layout is deliberately untouched - see the
       Status log entry for the breakpoint and what it rearranges.
@@ -4189,3 +4191,11 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   everyone, so joining with a copied one threw its owner out. It now stays on the
   server; others get a hash of it, `Player.publicId` (chat announcements use it
   as `ChatMessage.aboutPlayer`).
+- 2026-12-27: Private rooms, last step: the creator can kick a player by clicking
+  their name (in the list or the chat; it asks first), and has a "Viewers can chat"
+  switch above the chat.
+  - A kick lasts until the room closes and covers the whole browser: each has a random
+    id (`typingRace.browserId`), sent when joining a private room and kept on the
+    server. A private window gets around it; without accounts, that can't be prevented.
+  - Someone standing in for an absent host gets neither, so a viewer can't take over
+    a stream's room. If chat was off when the creator left, it stays off.

@@ -156,6 +156,9 @@ export class RaceState extends Schema {
    */
   @type("string") hostId: string = "";
 
+  /** True while a private room's creator has turned chat off for everyone else. */
+  @type("boolean") chatOff: boolean = false;
+
   /**
    * True from the start of a race with more than a few racers until the room
    * returns to "waiting". Clients then list only some of them, and draw live carets

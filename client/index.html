@@ -1385,7 +1385,7 @@
        distance the side shrinks. Neutral by default; crimson for the actions
        that matter: Play (until you're in - data-racing), Send, Create room, Start race, and the admin
        panel's main buttons. */
-    .btn, .btn-send, .btn-corner, .btn-start, .test-buttons button {
+    .btn, .btn-send, .btn-corner, .btn-start, .btn-key, .test-buttons button {
       --lip: rgb(var(--k-lip)); --travel: 3px;
       border: 0; cursor: pointer; background: var(--k-key); color: var(--k-key-ink);
       box-shadow: 0 var(--travel) 0 var(--lip);
@@ -1395,12 +1395,12 @@
       --lip: var(--k-accent-lip);
       background: var(--c-accent); color: var(--c-on-accent);
     }
-    :is(.btn, .btn-send, .btn-corner, .btn-start, .test-buttons button):not(:disabled):hover { filter: brightness(1.07); }
-    :is(.btn, .btn-send, .btn-corner, .btn-start, .test-buttons button):not(:disabled):active {
+    :is(.btn, .btn-send, .btn-corner, .btn-start, .btn-key, .test-buttons button):not(:disabled):hover { filter: brightness(1.07); }
+    :is(.btn, .btn-send, .btn-corner, .btn-start, .btn-key, .test-buttons button):not(:disabled):active {
       transform: translateY(calc(var(--travel) - 1px)); box-shadow: 0 1px 0 var(--lip); filter: none;
     }
     @media (prefers-reduced-motion: reduce) {
-      .btn, .btn-send, .btn-corner, .btn-start, .test-buttons button { transition: none; }
+      .btn, .btn-send, .btn-corner, .btn-start, .btn-key, .test-buttons button { transition: none; }
     }
 
     /* The Play button. Size and corners come from its container: #statusSlot or
@@ -1685,6 +1685,40 @@
        composer stands down (see render()) so a keystroke can't land in the
        wrong field. The message log above stays visible. */
     #chatForm[data-hidden="1"] { display: none; }
+    #chatOffNote { margin: 0; padding: 8px 16px 8px 0; font-size: 13px; color: var(--c-soft); }
+    html[data-theme="light"] #chatOffNote { color: var(--l-soft); }
+
+    /* For a private room's creator (data-mod): the chat switch, and names that can
+       be clicked to kick. Hovering a player says so; it's done in CSS because the
+       rows are rebuilt many times a second during a race. */
+    #chatSwitch {
+      display: flex; align-items: center; gap: 8px; margin: -4px 0; padding: 2px 0;
+      border: 0; background: none; color: var(--c-soft); font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    #chatSwitch[hidden] { display: none; }
+    #chatSwitch .switch { cursor: inherit; }
+    #chatSwitch:focus-visible { outline: 2px solid var(--c-info); outline-offset: 2px; border-radius: 6px; }
+    html[data-theme="light"] #chatSwitch { color: var(--l-soft); }
+    html[data-mod="1"] :is(.roster li:not(.me, .empty), .chat-msg-name:not(.me)) { cursor: pointer; }
+    html[data-mod="1"][data-pointer="mouse"] :is(.roster li:not(.me, .empty):hover .player-name, .chat-msg-name:not(.me):hover) { text-decoration: underline; }
+    html[data-mod="1"][data-pointer="mouse"] .roster li:not(.me, .empty):hover .player-name::after {
+      content: "kick"; display: inline-block; margin-left: 8px; font-size: 11px; color: var(--c-bad);
+    }
+
+    /* A short question or message with one or two buttons (see ask()). */
+    #askBox {
+      width: min(380px, calc(100vw - 32px)); padding: 20px; border-radius: 16px; outline: none;
+      background: var(--c-pop); color: var(--c-ink); border: 1px solid var(--c-line2);
+      box-shadow: 0 24px 70px rgba(10, 11, 12, .6);
+    }
+    #askBox::backdrop { background: rgba(10, 11, 12, .55); }
+    #askTitle { margin: 0 0 8px; font-size: 18px; overflow-wrap: anywhere; }
+    #askText { margin: 0 0 20px; font-size: 14px; line-height: 1.5; color: var(--c-soft); }
+    .ask-buttons { display: flex; justify-content: flex-end; gap: 10px; }
+    .ask-buttons button { min-width: 96px; padding: 9px 16px; border-radius: 8px; font-size: 14px; font-weight: 650; }
+    .ask-buttons button:focus-visible { outline: 2px solid var(--c-info); outline-offset: 2px; }
+    html[data-theme="light"] #askBox { background: var(--l-shell); color: var(--l-ink); border-color: var(--l-line2); }
+    html[data-theme="light"] #askText { color: var(--l-soft); }
     #chatInput {
       flex: 1; min-width: 0; padding: 8px 10px; border-radius: 8px;
       background: var(--c-deep); border: 1px solid var(--c-line2); color: var(--c-ink);
@@ -3402,10 +3436,14 @@
       <div class="panel">
         <div class="section-header">
           <h2>Chat</h2>
+          <button id="chatSwitch" type="button" role="switch" hidden>
+            Viewers can chat <span class="switch" aria-hidden="true"></span>
+          </button>
         </div>
         <!-- Scroll container; the inner wrapper is what actually holds the
              rows, so it can be pushed to the bottom (see #chatMessagesInner). -->
         <div id="chatMessages"><div id="chatMessagesInner"></div></div>
+        <p id="chatOffNote" hidden>The host turned chat off.</p>
         <form id="chatForm">
           <input id="chatInput" type="text" maxlength="200" autocomplete="off" enterkeyhint="send" placeholder="Send a message"
                  data-1p-ignore data-lpignore="true" data-form-type="other" />
@@ -3437,6 +3475,16 @@
        sheet. Sits in the body's normal flex flow rather than being
        position:fixed, so it rides above the on-screen keyboard along with the
        rest of the shell (see --kb-inset) instead of hiding under it. -->
+  <!-- Filled in by ask(). -->
+  <dialog id="askBox" tabindex="-1" aria-labelledby="askTitle" aria-describedby="askText">
+    <h2 id="askTitle"></h2>
+    <p id="askText"></p>
+    <div class="ask-buttons">
+      <button id="askCancel" class="btn-key" type="button">Cancel</button>
+      <button id="askOk" class="btn-start" type="button"></button>
+    </div>
+  </dialog>
+
   <!-- Daily and monthly WPM averages, opened from the header's WPM chip. -->
   <dialog id="wpmCal" aria-label="Your average WPM by day" tabindex="-1" autofocus>
     <div class="cal-head">
@@ -3587,6 +3635,15 @@
     if (!myClientId) {
       myClientId = (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
       sessionStorage.setItem(CLIENT_ID_KEY, myClientId);
+    }
+
+    // The same for every tab of this browser, so a kick from a private room covers a
+    // new tab too.
+    const BROWSER_ID_KEY = "typingRace.browserId";
+    let myBrowserId = localStorage.getItem(BROWSER_ID_KEY);
+    if (!myBrowserId) {
+      myBrowserId = (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
+      localStorage.setItem(BROWSER_ID_KEY, myBrowserId);
     }
 
     // --- Sound cues -----------------------------------------------------------
@@ -4092,6 +4149,7 @@
       reconnecting: { text: "Connection lost — reconnecting…" },
       reconnected:  { text: "Reconnected." },
       failed:       { text: "Couldn't reach the server — reload to retry." },
+      kicked:       { text: "The host removed you from this room." },
     };
     let connectionStatusEntry = null;
 
@@ -5723,7 +5781,7 @@
           // "me" is decided once, now: my sessionId may change later (see above).
           // Emoji is baked in too, so the row keeps the sender's avatar/color
           // even after they change it or leave.
-          toAdd.push({ system: false, name: msg.name, emoji: msg.emoji, text: msg.text, me: msg.sessionId === room.sessionId });
+          toAdd.push({ system: false, name: msg.name, emoji: msg.emoji, text: msg.text, me: msg.sessionId === room.sessionId, sessionId: msg.sessionId });
         }
       }
       if (addedAnyKey) persistSeenChatKeys();
@@ -5795,6 +5853,7 @@
             const nameSpan = document.createElement("span");
             nameSpan.className = "chat-msg-name" + (msg.me ? " me" : "");
             nameSpan.textContent = msg.name + ": ";
+            nameSpan.dataset.id = msg.sessionId;
             const nameColor = getEmojiColor(msg.emoji);
             if (nameColor) nameSpan.style.color = nameColor;
             row.appendChild(nameSpan);
@@ -5833,6 +5892,82 @@
       }
     });
 
+    // --- Private rooms: kicking players and turning chat off -------------------
+    // Only for whoever created the room; the server checks that on every message.
+    const iCreatedRoom = !!roomCode && !!localStorage.getItem(HOST_KEY_PREFIX + roomCode);
+    const chatSwitch  = document.getElementById("chatSwitch");
+    const chatOffNote = document.getElementById("chatOffNote");
+    const askBox = document.getElementById("askBox");
+    const askOk  = document.getElementById("askOk");
+    const KICKED_CODE = 4403; // see RaceRoom's onAuth
+    let kicked = false;
+
+    function canModerate(state) {
+      return iCreatedRoom && state.hostId === room.sessionId;
+    }
+
+    function renderHostTools(state) {
+      const mod = canModerate(state);
+      document.documentElement.dataset.mod = mod ? "1" : "0";
+      chatSwitch.hidden = !mod;
+      chatSwitch.setAttribute("aria-checked", state.chatOff ? "false" : "true");
+      chatSwitch.querySelector(".switch").dataset.on = state.chatOff ? "0" : "1";
+    }
+
+    chatSwitch.onclick = () => { if (room) room.send("setChat", { on: room.state.chatOff }); };
+
+    function ask({ title, text, ok, onOk, cancel = true }) {
+      document.getElementById("askTitle").textContent = title;
+      document.getElementById("askText").textContent = text;
+      document.getElementById("askCancel").hidden = !cancel;
+      askOk.textContent = ok;
+      askOk.onclick = () => { askBox.close(); onOk(); };
+      if (!askBox.open) askBox.showModal();
+      // Not on a button: someone in the middle of typing would press it with Space.
+      askBox.focus();
+    }
+    document.getElementById("askCancel").onclick = () => askBox.close();
+    // The page's own shortcuts (chat, Escape) stand down.
+    askBox.addEventListener("keydown", (e) => e.stopPropagation());
+
+    function askToKick(id) {
+      const player = room && room.state.players.get(id);
+      if (!player || id === room.sessionId || !canModerate(room.state)) return;
+      ask({
+        title: `Kick ${player.name}?`,
+        text: "They leave right away and can't come back with the link.",
+        ok: "Kick",
+        onOk: () => { if (room) room.send("kick", { id }); },
+      });
+    }
+
+    // Press and release instead of "click": rows are replaced several times a second
+    // during a race, and a click on a replaced element never arrives. Scrolling by
+    // touch ends in pointercancel, so it doesn't count.
+    let pressedPlayer = null;
+    sidebarEl.addEventListener("pointerdown", (e) => {
+      const target = e.button === 0 && e.target.closest(".roster li[data-id], .chat-msg-name[data-id]");
+      pressedPlayer = target ? { id: target.dataset.id, x: e.clientX, y: e.clientY } : null;
+    });
+    sidebarEl.addEventListener("pointercancel", () => { pressedPlayer = null; });
+    sidebarEl.addEventListener("pointerup", (e) => {
+      const press = pressedPlayer;
+      pressedPlayer = null;
+      if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 10) askToKick(press.id);
+    });
+
+    function showKicked() {
+      kicked = true;
+      setConnectionStatus("kicked");
+      ask({
+        title: "You were kicked",
+        text: "The host removed you from this room.",
+        ok: "Go to the public lobby",
+        onOk: () => location.assign("/"),
+        cancel: false,
+      });
+    }
+
     // --- Connect (auto, on load): "visit and spectate instantly" -------------
     // sessionStorage (not localStorage): the reconnection token should only
     // ever be reused by *this tab* refreshing, never by a second tab opened
@@ -5860,6 +5995,8 @@
       lastQuoteId = null;
       committed = "";
       typeInput.value = "";
+      // No typing until the first render: the new room has no quote before that.
+      raceInputLive = raceInputWarmup = false;
 
       // Re-push the admin's "Disable AFK kick" preference (see adminAfkDisabled).
       // A no-op for everyone who isn't an admin.
@@ -5939,7 +6076,7 @@
         if (!initialRoom) {
           initialRoom = roomCode
             ? await client.joinOrCreate("private_room", {
-                ...opts, code: roomCode, hostKey: localStorage.getItem(HOST_KEY_PREFIX + roomCode) || undefined,
+                ...opts, code: roomCode, browserId: myBrowserId, hostKey: localStorage.getItem(HOST_KEY_PREFIX + roomCode) || undefined,
               })
             : await client.joinOrCreate("race_room", opts);
         }
@@ -5947,6 +6084,7 @@
         attachRoom(initialRoom);
         setConnectionStatus("connected");
       } catch (e) {
+        if (e.code === KICKED_CODE) { showKicked(); return; }
         setConnectionStatus("failed");
         console.error(e);
       }
@@ -5971,7 +6109,7 @@
     // your identity where possible.
     let recovering = false;
     async function recoverConnection() {
-      if (connected || recovering) return;
+      if (connected || recovering || kicked) return;
       recovering = true;
       // Tear down the dead room first: its own SDK auto-reconnect and state
       // listeners could otherwise resurrect alongside the new connection and
@@ -6611,8 +6749,11 @@
       // the quote is (re)rendered so the char spans exist to measure against.
       renderGhostCarets(state);
 
-      // Your race starting closes the WPM calendar, which would cover the text.
+      // Your race starting closes the WPM calendar and a question, which would
+      // cover the text.
       if (iCanType && !raceInputWasLive && wpmCal.open) wpmCal.close();
+      if (iCanType && !raceInputWasLive && askBox.open) askBox.close();
+      renderHostTools(state);
 
       // Don't yank focus away from the settings panel, the emoji picker (its
       // search box) or the header name while any of them is being used.
@@ -6640,7 +6781,9 @@
       // composing state. The message log above stays put; the composer returns
       // the moment the box no longer owns the keyboard (results, dropping to
       // spectate, next lobby, or a countdown with warm-up off).
-      chatForm.dataset.hidden = (iCanType || warmupLive) ? "1" : "0";
+      const muted = state.chatOff && !canModerate(state);
+      chatOffNote.hidden = !muted;
+      chatForm.dataset.hidden = (iCanType || warmupLive || muted) ? "1" : "0";
       // The race just went live for us: the composer is about to hide, so drop
       // any half-typed chat message rather than leaving it to resurface after
       // the race (or be sent then). Only on the gun edge (was not live, now is),
@@ -6898,6 +7041,7 @@
     }
 
     function paintQuote(quote) {
+      if (!quote) return; // just joined, nothing received yet
       const full = committed + typeInput.value;
       const [selStart, selEnd] = currentSelectionRange();
       // Drop the caret once the whole quote has been typed correctly - you've
@@ -6950,6 +7094,7 @@
       for (const person of people) {
         const li = document.createElement("li");
         if (person.me) li.className = "me";
+        li.dataset.id = person.sessionId;
         if (person.emoji) {
           const emojiSpan = document.createElement("span");
           emojiSpan.textContent = person.emoji + " ";
@@ -7691,7 +7836,7 @@
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape" || !room) return;
       if (emojiPicker.dataset.open === "1" || settingsPanel.dataset.open === "1" ||
-          wpmCal.open || sheetOpen) return;
+          wpmCal.open || askBox.open || sheetOpen) return;
       if (usernameBox.dataset.editing === "1") return; // Escape cancels the rename
       if (joinBtn.dataset.racing !== "1") return; // not opted in - nothing to leave
       e.preventDefault();
