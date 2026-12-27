@@ -4041,3 +4041,19 @@ The scaffold may instead generate the older `@colyseus/tools` style with
 - 2026-12-27: Full-screen typing view keeps the logo. The header stays in the
   layout but shows only the logo, on the race background, with the restore button
   in the same row. A phone race too tight to fit still hides it.
+- 2026-12-27: New look, "Keycap", replacing the warm brown/terracotta one
+  (client-only): neutral greys, crimson accent, IBM Plex type, buttons that are
+  keys and press down, the logo as five keycaps, a crimson key as the favicon.
+  Chosen by the user from four mocked-up directions. Dark (default) and light
+  work as before (`data-theme`, `typingRace.theme`).
+  - Colors are named variables: `--c-*` (dark, in `:root`), `--l-*` (light), and
+    `--k-*` for keys, panel, typing box and track rails, which the light theme
+    re-values. A palette change should only need those two blocks.
+  - One "Keys" rule draws every action button; add new ones to its selector.
+  - Racer bars and names still take their color from the emoji. Light mode
+    darkens the names, which were too pale on grey.
+  - The quote window and carets are re-fitted when a web font arrives late,
+    since that re-wraps the text.
+  - It was first built as an optional style beside the old look, then folded into
+    the base rules. Verified by comparing computed styles before and after the
+    fold (both themes, three viewports), plus real races in headless Chrome.
