@@ -904,6 +904,11 @@
       content: "WPM"; display: inline-block; width: 40px; margin: 0 -48px 0 8px; text-align: left;
       font-size: 14px; letter-spacing: .06em; opacity: .65;
     }
+    /* My live rank during a grouped race. Takes no width either. */
+    #bigReadout .readout-number[data-rank]::after {
+      content: attr(data-rank); display: inline-block; width: 110px; margin: 0 -120px 0 10px; text-align: left;
+      font-size: 15px; font-weight: 650; opacity: .65;
+    }
     #bigReadout[data-mode="countdown"] .readout-number { color: var(--c-count); }
 
     /* Subtle race clock in the panel's top-left corner, mirroring the
@@ -1561,11 +1566,19 @@
       padding: 12px 0 12px 16px; border-bottom: 1px solid var(--c-line);
     }
     .roster > * { flex-shrink: 0; }
-    #racersList { flex-shrink: 1; min-height: 0; overflow-y: auto; }
+    /* Reaches the sidebar's left edge, so my row's highlight can start left of the
+       names. */
+    #racersList { flex-shrink: 1; min-height: 0; overflow-y: auto; margin-left: -16px; }
+    #racersList li { padding-left: 16px; }
     /* My own row sticks to the nearer edge while the list is scrolled past it,
        so it's always on screen. Opaque and lifted, since other rows pass behind
        it (light-theme names are filtered, which would paint them on top). */
     #racersList li.me { position: sticky; top: 0; bottom: 0; z-index: 1; background: rgb(var(--k-glass)); }
+    #racersList li.me::before {
+      content: ""; position: absolute; inset: 0 8px; z-index: -1;
+      border-radius: 6px; background: rgba(255, 255, 255, .09);
+    }
+    #racersList li.me.rank-gap::before { top: 7px; } /* below the divider */
     /* Shared by both roster groups and the chat: an uppercase label on the
        left, an optional count on the right. One declaration so the three
        headers can't drift apart. */
@@ -2598,6 +2611,7 @@
     html[data-theme="light"] .roster-tag.mine, html[data-theme="light"] .roster-stat.mine { color: var(--l-me); }
     html[data-theme="light"] .chat-msg-system, html[data-theme="light"] .chat-msg-status { color: var(--l-faint); }
     html[data-theme="light"] .roster-tag { color: var(--l-faint); }
+    html[data-theme="light"] #racersList li.me::before { background: rgba(0, 0, 0, .08); }
     html[data-theme="light"] #racersList li.rank-gap { border-color: var(--l-line2); }
     html[data-theme="light"] .roster-stat { color: var(--l-soft); }
     html[data-theme="light"] #chatInput { background: var(--l-card); border-color: var(--l-line2); color: var(--l-ink); }
@@ -6417,6 +6431,16 @@
         iStart && compactLayout.matches ? standing.split(",")[0] : // little room beside "Start next race"
         standing;
       bigReadout.dataset.standing = standing ? "1" : "0";
+      // Shown once rivals are picked: before that everyone is level and ranks are noise.
+      const myRank = state.phase === "racing" && showWpmNow && rivals.length > 0 &&
+        ((me && me.place) || group?.get(room.sessionId)?.rank);
+      if (myRank) {
+        let field = 0;
+        state.players.forEach((p) => { if (p.status === "racing") field++; });
+        readoutNumber.dataset.rank = `#${myRank} of ${Math.max(field, myRank)}`;
+      } else {
+        delete readoutNumber.dataset.rank;
+      }
       readoutBottom.dataset.on = (!showCountdownNow && showWpmNow) ? "1" : "0";
       if (showCountdownNow) {
         readoutNumber.textContent = state.countdown;

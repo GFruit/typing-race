@@ -4180,3 +4180,6 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   looks away for a moment isn't out for the rest of the stream. Someone who is
   really gone drops out again 10 seconds into each race. The lobby is unchanged.
   This covers the AFK host too, so `RaceState.hostAfk` is gone.
+- 2026-12-27: Your own row in the racer list has a light grey background.
+- 2026-12-27: In races with more than 10 racers, the large WPM display also shows your
+  live rank ("#3 of 26") beside the number.
