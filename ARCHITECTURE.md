@@ -4217,3 +4217,7 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   chip, instead of in the typing panel's corner. Icon only up to 560px wide. To fit,
   the logo is smaller up to 420px, and up to 380px your name is hidden while the
   button shows (the avatar stays; the name can be changed in Settings).
+- 2026-12-28: Fixed: pressing Play on a phone could leave the race text off screen.
+  When the browser slid the page up to show the typing box, `updateKeyboardInset()`
+  took that for "no keyboard" and kept the page at full height. It now measures the
+  keyboard alone and moves the page along with the slide (`--kb-pan`).

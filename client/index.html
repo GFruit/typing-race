@@ -71,6 +71,9 @@
          is active; stays 0px everywhere else, so a desktop browser only ever
          sees the plain full-height shell below. */
       --kb-inset: 0px;
+      /* How far the browser has slid the page up to reveal the focused field.
+         The compact shell moves down by the same amount to stay in view. */
+      --kb-pan: 0px;
     }
     * { box-sizing: border-box; }
     /* Sizes the page background even while the compact body is position:fixed. */
@@ -1878,7 +1881,7 @@
          page itself out from under the keyboard - the only thing that scrolls
          is the arena (and the sheet), both of which manage it themselves. */
       body {
-        position: fixed; top: 0; left: 0; right: 0; bottom: auto;
+        position: fixed; top: var(--kb-pan); left: 0; right: 0; bottom: auto;
         height: calc(100dvh - var(--kb-inset));
         overflow: hidden; overscroll-behavior: none;
       }
@@ -2235,9 +2238,12 @@
          short of the action bar, so a tall panel scrolls internally instead of
          running over Join/Spectate. */
       #emojiPicker, #settingsPanel {
-        position: fixed; top: 54px; left: 10px; right: 10px;
+        position: fixed; top: calc(54px + var(--kb-pan)); left: 10px; right: 10px;
         width: auto; max-height: calc(100dvh - var(--kb-inset) - 132px);
       }
+      /* Over a wall image the header's blur makes these relative to the header,
+         which has already moved. */
+      html[data-wall="1"] :is(#emojiPicker, #settingsPanel) { top: 54px; }
       /* overflow-x hidden clips any last-column glyph that spills a pixel past
          the grid so it can never raise a horizontal scrollbar. Safe here where
          the hover-pop (which needs the room) is already off - see below. */
@@ -2275,7 +2281,7 @@
         /* Same 10px inset the side gutters (left/right) and the header
            clearance above use, so the card floats with an even margin rather
            than sitting flush against the screen's bottom edge. */
-        bottom: calc(var(--kb-inset, 0px) + 10px);
+        bottom: calc(var(--kb-inset, 0px) - var(--kb-pan) + 10px);
         max-height: none;
       }
       /* The picker is a flex column; let its scroll region grow into the
@@ -2366,8 +2372,8 @@
         /* Fixed to the viewport, not absolute within the arena, so it can reach
            up over the header. Sits above the bottom bar (z-index 50) and the
            static header. bottom clears the on-screen keyboard when one is up. */
-        position: fixed; top: 0; left: 0; right: 0;
-        bottom: var(--kb-inset, 0px);
+        position: fixed; top: var(--kb-pan); left: 0; right: 0;
+        bottom: calc(var(--kb-inset, 0px) - var(--kb-pan));
         border-top: 0; border-radius: 0; z-index: 70;
         box-shadow: none;
       }
@@ -5209,14 +5215,23 @@
     function updateKeyboardInset() {
       trackKeyboardPresence();
       const vv = window.visualViewport;
-      let inset = 0;
+      let inset = 0, pan = 0;
       if (vv && compactLayout.matches) {
-        const covered = window.innerHeight - vv.height - vv.offsetTop;
+        // The keyboard's height alone. The browser may also slide the page up
+        // to reveal the field (offsetTop); subtracting that here would read as
+        // "no keyboard" and put the shell back to full height, with the text
+        // off screen. x scale: pinch-zooming shrinks vv.height too.
+        const covered = window.innerHeight - vv.height * vv.scale;
         // A browser that resizes the layout viewport for its keyboard reports
         // ~0 here and needs nothing from us (100dvh already shrank). The floor
         // also keeps a URL bar sliding in and out from reading as a keyboard.
-        if (covered > 120) inset = Math.round(covered);
+        if (covered > 120) {
+          inset = Math.round(covered);
+          // Not while pinch-zoomed: there the offset is the user looking around.
+          if (vv.scale < 1.01) pan = Math.min(inset, Math.max(0, Math.round(vv.offsetTop)));
+        }
       }
+      document.documentElement.style.setProperty("--kb-pan", pan + "px");
       document.documentElement.style.setProperty("--kb-inset", inset + "px");
       document.documentElement.dataset.kb = inset > 0 ? "1" : "0";
       // The ghost carets are positioned from measured character boxes, so they
