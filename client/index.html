@@ -1688,9 +1688,9 @@
     #chatOffNote { margin: 0; padding: 8px 16px 8px 0; font-size: 13px; color: var(--c-soft); }
     html[data-theme="light"] #chatOffNote { color: var(--l-soft); }
 
-    /* For a private room's creator (data-mod): the chat switch, and names that can
-       be clicked to kick. Hovering a player says so; it's done in CSS because the
-       rows are rebuilt many times a second during a race. */
+    /* For a private room's creator (data-mod): the chat switch, and names that
+       open the player menu. The hover hint is CSS because the rows are rebuilt many
+       times a second during a race. */
     #chatSwitch {
       display: flex; align-items: center; gap: 8px; margin: -4px 0; padding: 2px 0;
       border: 0; background: none; color: var(--c-soft); font-size: 12px; font-weight: 600; cursor: pointer;
@@ -1701,9 +1701,27 @@
     html[data-theme="light"] #chatSwitch { color: var(--l-soft); }
     html[data-mod="1"] :is(.roster li:not(.me, .empty), .chat-msg-name:not(.me)) { cursor: pointer; }
     html[data-mod="1"][data-pointer="mouse"] :is(.roster li:not(.me, .empty):hover .player-name, .chat-msg-name:not(.me):hover) { text-decoration: underline; }
-    html[data-mod="1"][data-pointer="mouse"] .roster li:not(.me, .empty):hover .player-name::after {
-      content: "kick"; display: inline-block; margin-left: 8px; font-size: 11px; color: var(--c-bad);
+
+    /* What you can do with a player, opened by clicking their name. */
+    #playerMenu {
+      position: fixed; inset: auto; margin: 0; width: 160px; padding: 6px;
+      background: var(--c-pop); color: var(--c-ink); border: 1px solid var(--c-line2); border-radius: 12px;
+      box-shadow: 0 12px 32px rgba(10, 11, 12, .45);
     }
+    #playerMenuName {
+      padding: 4px 10px 6px; font-size: 12px; font-weight: 600; color: var(--c-soft);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    #playerMenu button {
+      display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px;
+      background: none; color: inherit; font-size: 16px; font-weight: 600; text-align: left; cursor: pointer;
+    }
+    #playerMenu button.danger { color: var(--c-bad); }
+    #playerMenu button:hover { background: rgba(140, 145, 150, .18); }
+    #playerMenu button:focus-visible { outline: 2px solid var(--c-info); outline-offset: -2px; }
+    html[data-theme="light"] #playerMenu { background: var(--l-shell); color: var(--l-ink); border-color: var(--l-line2); }
+    html[data-theme="light"] #playerMenuName { color: var(--l-soft); }
+    html[data-theme="light"] #playerMenu button.danger { color: var(--l-bad); }
 
     /* A short question or message with one or two buttons (see ask()). */
     #askBox {
@@ -3475,6 +3493,12 @@
        sheet. Sits in the body's normal flex flow rather than being
        position:fixed, so it rides above the on-screen keyboard along with the
        rest of the shell (see --kb-inset) instead of hiding under it. -->
+  <!-- Filled in by openPlayerMenu(). -->
+  <div id="playerMenu" popover="manual" role="group" aria-labelledby="playerMenuName">
+    <div id="playerMenuName"></div>
+    <div id="playerMenuItems"></div>
+  </div>
+
   <!-- Filled in by ask(). -->
   <dialog id="askBox" tabindex="-1" aria-labelledby="askTitle" aria-describedby="askText">
     <h2 id="askTitle"></h2>
@@ -4149,7 +4173,8 @@
       reconnecting: { text: "Connection lost — reconnecting…" },
       reconnected:  { text: "Reconnected." },
       failed:       { text: "Couldn't reach the server — reload to retry." },
-      kicked:       { text: "The host removed you from this room." },
+      kicked:       { text: "The host kicked you from this room." },
+      banned:       { text: "The host banned you from this room." },
     };
     let connectionStatusEntry = null;
 
@@ -5892,15 +5917,16 @@
       }
     });
 
-    // --- Private rooms: kicking players and turning chat off -------------------
+    // --- Private rooms: the player menu (kick, ban) and turning chat off --------
     // Only for whoever created the room; the server checks that on every message.
     const iCreatedRoom = !!roomCode && !!localStorage.getItem(HOST_KEY_PREFIX + roomCode);
     const chatSwitch  = document.getElementById("chatSwitch");
     const chatOffNote = document.getElementById("chatOffNote");
     const askBox = document.getElementById("askBox");
     const askOk  = document.getElementById("askOk");
-    const KICKED_CODE = 4403; // see RaceRoom's onAuth
-    let kicked = false;
+    const askCancel = document.getElementById("askCancel");
+    const BANNED_CODE = 4403; // see RaceRoom's onAuth
+    let removed = false; // kicked or banned, so don't reconnect by ourselves
 
     function canModerate(state) {
       return iCreatedRoom && state.hostId === room.sessionId;
@@ -5912,6 +5938,7 @@
       chatSwitch.hidden = !mod;
       chatSwitch.setAttribute("aria-checked", state.chatOff ? "false" : "true");
       chatSwitch.querySelector(".switch").dataset.on = state.chatOff ? "0" : "1";
+      if (menuPlayer && (!mod || !state.players.has(menuPlayer))) closePlayerMenu();
     }
 
     chatSwitch.onclick = () => { if (room) room.send("setChat", { on: room.state.chatOff }); };
@@ -5919,32 +5946,68 @@
     function ask({ title, text, ok, onOk, cancel = true }) {
       document.getElementById("askTitle").textContent = title;
       document.getElementById("askText").textContent = text;
-      document.getElementById("askCancel").hidden = !cancel;
+      askCancel.hidden = !cancel;
       askOk.textContent = ok;
       askOk.onclick = () => { askBox.close(); onOk(); };
       if (!askBox.open) askBox.showModal();
       // Not on a button: someone in the middle of typing would press it with Space.
       askBox.focus();
     }
-    document.getElementById("askCancel").onclick = () => askBox.close();
+    askCancel.onclick = () => askBox.close();
     // The page's own shortcuts (chat, Escape) stand down.
     askBox.addEventListener("keydown", (e) => e.stopPropagation());
 
-    function askToKick(id) {
+    const PLAYER_ACTIONS = [
+      { label: "Kick", run: (id) => room.send("kick", { id }) },
+      { label: "Ban", danger: true, run: (id, name) => ask({
+        title: `Ban ${name}?`,
+        text: "They leave right away and can't come back while this room is open. You can't undo this.",
+        ok: "Ban",
+        onOk: () => { if (room) room.send("ban", { id }); },
+      }) },
+    ];
+    const playerMenu = document.getElementById("playerMenu");
+    let menuPlayer = null; // whose menu is open (sessionId)
+
+    // It never takes focus, so the host can keep typing with it open.
+    function openPlayerMenu(id, x, y) {
       const player = room && room.state.players.get(id);
       if (!player || id === room.sessionId || !canModerate(room.state)) return;
-      ask({
-        title: `Kick ${player.name}?`,
-        text: "They leave right away and can't come back with the link.",
-        ok: "Kick",
-        onOk: () => { if (room) room.send("kick", { id }); },
-      });
+      const name = player.name;
+      menuPlayer = id;
+      document.getElementById("playerMenuName").textContent = name;
+      document.getElementById("playerMenuItems").replaceChildren(...PLAYER_ACTIONS.map((action) => {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.textContent = action.label;
+        if (action.danger) item.className = "danger";
+        item.onclick = () => { closePlayerMenu(); if (room) action.run(id, name); };
+        return item;
+      }));
+      playerMenu.showPopover();
+      const fit = (at, size, room) => Math.max(8, Math.min(at, room - size - 8));
+      playerMenu.style.left = fit(x, playerMenu.offsetWidth, innerWidth) + "px";
+      playerMenu.style.top = fit(y + 8, playerMenu.offsetHeight, innerHeight) + "px";
     }
+    function closePlayerMenu() {
+      if (!menuPlayer) return;
+      menuPlayer = null;
+      playerMenu.hidePopover();
+    }
+    // A press on a button in the menu must not take focus from the typing box either.
+    playerMenu.addEventListener("mousedown", (e) => e.preventDefault());
+    window.addEventListener("resize", closePlayerMenu);
 
     // Press and release instead of "click": rows are replaced several times a second
     // during a race, and a click on a replaced element never arrives. Scrolling by
     // touch ends in pointercancel, so it doesn't count.
     let pressedPlayer = null;
+    // Any press outside the menu closes it; on the same player's name, that's all it does.
+    let menuWasFor = null;
+    document.addEventListener("pointerdown", (e) => {
+      menuWasFor = menuPlayer;
+      if (!playerMenu.contains(e.target)) closePlayerMenu();
+    }, true);
     sidebarEl.addEventListener("pointerdown", (e) => {
       const target = e.button === 0 && e.target.closest(".roster li[data-id], .chat-msg-name[data-id]");
       pressedPlayer = target ? { id: target.dataset.id, x: e.clientX, y: e.clientY } : null;
@@ -5953,17 +6016,23 @@
     sidebarEl.addEventListener("pointerup", (e) => {
       const press = pressedPlayer;
       pressedPlayer = null;
-      if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 10) askToKick(press.id);
+      if (press && press.id !== menuWasFor && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 10) {
+        openPlayerMenu(press.id, e.clientX, e.clientY);
+      }
     });
 
-    function showKicked() {
-      kicked = true;
-      setConnectionStatus("kicked");
+    function showRemoved(ban) {
+      removed = true;
+      setConnectionStatus(ban ? "banned" : "kicked");
+      // Someone kicked may come back, but has to find the link again: it leaves the
+      // address bar, and closing the message any way leads to the lobby.
+      if (!ban) history.replaceState(null, "", "/");
+      askBox.addEventListener("close", () => location.assign("/"), { once: true });
       ask({
-        title: "You were kicked",
-        text: "The host removed you from this room.",
+        title: ban ? "You were banned" : "You were kicked",
+        text: `The host ${ban ? "banned" : "kicked"} you from this room.`,
         ok: "Go to the public lobby",
-        onOk: () => location.assign("/"),
+        onOk: () => {},
         cancel: false,
       });
     }
@@ -6035,10 +6104,13 @@
         setConnectionStatus("reconnected");
       });
 
+      room.onMessage("removed", ({ ban }) => showRemoved(ban));
+
       room.onLeave(() => {
         connected = false;
         joinBtn.disabled = true;
         autoJoinBtn.disabled = true;
+        if (removed) return;
         // The SDK gave up its own reconnect (the server-side session is gone),
         // but we DON'T dead-end the user on a "reload to rejoin": recover
         // automatically with a fresh join so the site becomes usable again on
@@ -6084,7 +6156,7 @@
         attachRoom(initialRoom);
         setConnectionStatus("connected");
       } catch (e) {
-        if (e.code === KICKED_CODE) { showKicked(); return; }
+        if (e.code === BANNED_CODE) { showRemoved(true); return; }
         setConnectionStatus("failed");
         console.error(e);
       }
@@ -6109,7 +6181,7 @@
     // your identity where possible.
     let recovering = false;
     async function recoverConnection() {
-      if (connected || recovering || kicked) return;
+      if (connected || recovering || removed) return;
       recovering = true;
       // Tear down the dead room first: its own SDK auto-reconnect and state
       // listeners could otherwise resurrect alongside the new connection and
@@ -6752,7 +6824,7 @@
       // Your race starting closes the WPM calendar and a question, which would
       // cover the text.
       if (iCanType && !raceInputWasLive && wpmCal.open) wpmCal.close();
-      if (iCanType && !raceInputWasLive && askBox.open) askBox.close();
+      if (iCanType && !raceInputWasLive && askBox.open && !removed) askBox.close();
       renderHostTools(state);
 
       // Don't yank focus away from the settings panel, the emoji picker (its
@@ -7835,6 +7907,7 @@
     // run - so a single Escape never both closes a popover AND drops the race.
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape" || !room) return;
+      if (menuPlayer) { closePlayerMenu(); e.preventDefault(); e.stopPropagation(); return; }
       if (emojiPicker.dataset.open === "1" || settingsPanel.dataset.open === "1" ||
           wpmCal.open || askBox.open || sheetOpen) return;
       if (usernameBox.dataset.editing === "1") return; // Escape cancels the rename

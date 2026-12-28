@@ -50,7 +50,7 @@ race state and stats; clients only send *intents* (e.g. "I want to race",
     recognize them without storing anything. The client keeps the key in
     `localStorage` (`typingRace.hostKey.<code>`). While they're away, whoever has
     been in the room longest stands in.
-  - Only the creator, not a stand-in, can kick players (`"kick"`) and turn chat off
+  - Only the creator, not a stand-in, can kick (`"kick"`) or ban (`"ban"`) players and turn chat off
     for everyone else (`"setChat"`, `RaceState.chatOff`).
 - **RaceState** (the synchronized state, in `schema/RaceState.ts`):
   - `phase: string`, room lifecycle: `"waiting" | "countdown" | "racing" | "finished"`.
@@ -4199,3 +4199,11 @@ The scaffold may instead generate the older `@colyseus/tools` style with
     server. A private window gets around it; without accounts, that can't be prevented.
   - Someone standing in for an absent host gets neither, so a viewer can't take over
     a stream's room. If chat was off when the creator left, it stays off.
+- 2026-12-28: Clicking a player's name now opens a small menu (`#playerMenu`) instead
+  of asking to kick. New actions go in `PLAYER_ACTIONS`; mute (host) and ignore (for
+  everyone) are planned.
+  - Kick: they're out but may come back. There's no rejoin button, and the link leaves
+    their address bar, so they have to find it again. No confirmation.
+  - Ban: what kick used to be (see above). It asks first, as it can't be undone.
+  - The server says which it was (`"removed"`) before closing the connection, because
+    a page that loses its connection otherwise rejoins by itself.
