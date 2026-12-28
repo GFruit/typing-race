@@ -4225,3 +4225,7 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   it as soon as a field gets focus, so the browser has no reason to slide the page.
   The keyboard's height is remembered per browser (`typingRace.kbHeights`); the
   first time it's a guess.
+- 2026-12-28: Up to 440px wide the header has no logo, which leaves room for the full
+  name (replaces the smaller logo and hidden name from earlier today).
+- 2026-12-28: The same for the keyboard closing (leaving a race): the page grows back
+  as soon as the field loses focus, not once the keyboard is gone.

@@ -1925,19 +1925,18 @@
       #wpmStatCap { flex-direction: row; gap: 3px; letter-spacing: 0; }
       #emojiBtn { font-size: 22px; padding: 5px 6px; }
       #settingsBtn { font-size: 19px; padding: 5px 6px; }
-      /* On narrow phones the name shortens so the gear stays on screen; below
-         350px there's no room for a readable one, so only the avatar stays. */
+      /* A name that still doesn't fit shortens, so the gear stays on screen. */
       #identityBox { min-width: 0; }
       #identityBox > * { flex-shrink: 0; }
       #identityBox > #usernameBox { flex-shrink: 1; min-width: 0; }
-      @media (max-width: 420px) { h1 { font-size: 17px; } }
-      /* Too little left for a readable name beside "Create room". */
-      @media (max-width: 380px) {
-        html:not([data-room]) header:has(.btn-corner:not([hidden])) #usernameBox { display: none; }
-      }
-      @media (max-width: 350px) {
-        h1 { font-size: 14px; }
-        #identityBox > #usernameBox { display: none; }
+      /* Upright phones: no logo, so there's room for the whole name. Everything
+         starts at the left edge, with the gear kept at the right. */
+      @media (max-width: 440px) {
+        h1 { display: none; }
+        #identityBox { flex: 1; }
+        #wpmStat { margin-right: 6px; }
+        #settingsBox { margin-left: auto; }
+        #usernameDisplay { max-width: 100%; }
       }
       /* Editing: 16px so iOS doesn't zoom the page, and the WPM chip and
          "Create room" step aside to give the name the room. */
@@ -5234,10 +5233,16 @@
       kbExpected = 0;
       updateKeyboardInset();
     }
+    const raisesKeyboard = (el) =>
+      !!el && el.matches("input:not([type=range], [type=file], [type=checkbox]), textarea");
     document.addEventListener("focusin", (e) => {
       const vv = window.visualViewport;
       if (!vv || !compactLayout.matches || !isTouchMode()) return;
-      if (!e.target.matches("input:not([type=range], [type=file], [type=checkbox]), textarea")) return;
+      if (!raisesKeyboard(e.target)) return;
+      if (kbClosing) { // refocused before it was gone: it stays
+        endKeyboardClosing();
+        document.documentElement.style.setProperty("--kb-inset", Math.round(coveredByKeyboard(vv)) + "px");
+      }
       if (kbWasOpen || coveredByKeyboard(vv) > 120) return; // already up
       const width = window.innerWidth;
       kbExpected = Math.round(kbHeights[width] ?? window.innerHeight * 0.42);
@@ -5254,10 +5259,31 @@
         endKeyboardExpectation();
       }, KB_EXPECT_MS);
     });
-    // A blur drops the keyboard - unless focus is only moving to another field,
-    // whose own focusin follows right after.
-    document.addEventListener("focusout", (e) => {
-      if (!e.relatedTarget) endKeyboardExpectation();
+    // The same in reverse: a blur closes the keyboard, so take the full height
+    // back right away and let it slide off a finished layout. Waiting for the
+    // browser to report it gone leaves the shell short, then makes it jump.
+    let kbClosing = false;
+    let kbClosingTimer = 0;
+    function endKeyboardClosing() {
+      clearTimeout(kbClosingTimer);
+      kbClosing = false;
+    }
+    function startKeyboardClosing() {
+      endKeyboardExpectation();
+      const vv = window.visualViewport;
+      if (kbClosing || !vv || !isTouchMode() || coveredByKeyboard(vv) <= 120) return;
+      kbClosing = true;
+      document.documentElement.style.setProperty("--kb-inset", "0px");
+      // If it's somehow still up after this, go back to what's measured.
+      kbClosingTimer = setTimeout(() => { endKeyboardClosing(); updateKeyboardInset(); }, KB_EXPECT_MS);
+    }
+    // Not during the event itself: the blur comes from tapping a button, and
+    // moving that button before its click arrives would make the tap miss. By
+    // then it's also clear whether focus only moved to another field.
+    document.addEventListener("focusout", () => {
+      setTimeout(() => {
+        if (!raisesKeyboard(document.activeElement)) startKeyboardClosing();
+      }, 0);
     });
 
     function updateKeyboardInset() {
@@ -5269,7 +5295,9 @@
         // to reveal the field (offsetTop); subtracting that here would read as
         // "no keyboard" and put the shell back to full height, with the text
         // off screen.
-        const covered = Math.max(coveredByKeyboard(vv), kbExpected);
+        const measured = coveredByKeyboard(vv);
+        if (measured <= 120) endKeyboardClosing(); // it's gone
+        const covered = kbClosing ? 0 : Math.max(measured, kbExpected);
         // A browser that resizes the layout viewport for its keyboard reports
         // ~0 here and needs nothing from us (100dvh already shrank). The floor
         // also keeps a URL bar sliding in and out from reading as a keyboard.
@@ -6847,6 +6875,12 @@
       // its own. (This runs while the keyboard is DOWN - joining is a tap on the
       // Join button, not the input - so the DOM move here never drops it.)
       raceInputShowing = showInputBox;
+      // Hiding the focused box closes the phone keyboard; grow back in the same
+      // frame as the bar changes.
+      if (!showInputBox && document.activeElement === typeInput && isTouchMode()) {
+        typeInput.blur();
+        startKeyboardClosing();
+      }
       placeInputBar();
       // `disabled` is what blocks typing outside a live race on desktop. It
       // cannot be used on touch: disabling a focused element blurs it and drops
