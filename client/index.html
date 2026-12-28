@@ -1498,10 +1498,6 @@
     }
     .btn-corner[hidden] { display: none; }
     .btn-corner:focus-visible { outline: 2px solid var(--c-info); outline-offset: 2px; }
-    /* Compact layouts have no room in the header: icon only, in the panel's
-       top-right corner. */
-    .stage > .btn-corner { top: 12px; right: 12px; bottom: auto; z-index: 1; padding: 8px 10px; }
-    .stage > .btn-corner span { display: none; }
 
     /* The host's controls in a private room, shown while they decide when to start:
        the Start button (with who's in below it) where Play is in the lobby, and
@@ -1908,6 +1904,15 @@
       button, .btn, li, #usernameDisplay { touch-action: manipulation; }
 
       header { padding: 9px 12px; gap: 6px; }
+      /* "Create room" sits in the row, just left of the WPM chip; icon only
+         where the label doesn't fit. */
+      h1 { margin-right: auto; }
+      #identityBox { margin-left: 0; }
+      .btn-corner { position: static; margin: 0 4px 0 0; flex-shrink: 0; padding: 7px 11px; }
+      @media (max-width: 560px) {
+        .btn-corner { padding: 7px 9px; }
+        .btn-corner span { display: none; }
+      }
       h1 { font-size: 21px; }
       #usernameDisplay { max-width: 76px; font-size: 12px; padding: 4px 6px; }
       /* Tighten the WPM chip on phones so wordmark + chip + avatar + name +
@@ -1922,12 +1927,21 @@
       #identityBox { min-width: 0; }
       #identityBox > * { flex-shrink: 0; }
       #identityBox > #usernameBox { flex-shrink: 1; min-width: 0; }
-      @media (max-width: 350px) { #identityBox > #usernameBox { display: none; } }
-      /* Editing: 16px so iOS doesn't zoom the page, and the WPM chip steps
-         aside to give the name the room. */
+      @media (max-width: 420px) { h1 { font-size: 17px; } }
+      /* Too little left for a readable name beside "Create room". */
+      @media (max-width: 380px) {
+        html:not([data-room]) header:has(.btn-corner:not([hidden])) #usernameBox { display: none; }
+      }
+      @media (max-width: 350px) {
+        h1 { font-size: 14px; }
+        #identityBox > #usernameBox { display: none; }
+      }
+      /* Editing: 16px so iOS doesn't zoom the page, and the WPM chip and
+         "Create room" step aside to give the name the room. */
       #usernameBox[data-editing="1"] > * { font-size: 16px; }
       #usernameBox[data-editing="1"] #usernameDisplay { max-width: 180px; }
-      #identityBox:has(#usernameBox[data-editing="1"]) #wpmStat { display: none; }
+      #identityBox:has(#usernameBox[data-editing="1"]) #wpmStat,
+      header:has(#usernameBox[data-editing="1"]) .btn-corner { display: none; }
 
       /* .layout anchors the sheet and its scrim, which are positioned against
          the race area rather than the viewport so neither ever covers the
@@ -2931,7 +2945,6 @@
          setConnectionStatus), and the room id / racer count that used to be
          here are gone: the count is the sidebar's "Racers 3 / 5" row, and the
          room id was only ever dev/QA visibility. -->
-    <!-- Compact layouts move this into the typing panel (see placeJoinButton). -->
     <button id="createRoomBtn" class="btn-corner" type="button" aria-label="Create a private room"
             title="Create a private room&#10;Invite people with a link">
       <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -4820,11 +4833,8 @@
     function placeJoinButton() {
       if (compactLayout.matches) {
         if (joinBtn.parentElement !== mobileBar) mobileBar.prepend(joinBtn);
-        if (createRoomBtn.parentElement !== stageEl) stageEl.prepend(createRoomBtn);
       } else {
         if (joinBtn.parentElement !== statusSlot) statusSlot.append(joinBtn); // after the banner/readout
-        const identityBox = document.getElementById("identityBox");
-        if (createRoomBtn.nextElementSibling !== identityBox) identityBox.before(createRoomBtn);
       }
     }
 

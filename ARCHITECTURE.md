@@ -4213,3 +4213,7 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   appeared at once) and is no longer 1px wider. The WPM chip, avatar and name keep
   their places when the sidebar is collapsed. Opening it no longer flashes a page
   scrollbar, which nudged the header (`overflow-x: clip` on `.layout`).
+- 2026-12-28: "Create room" is in the header on compact layouts too, left of the WPM
+  chip, instead of in the typing panel's corner. Icon only up to 560px wide. To fit,
+  the logo is smaller up to 420px, and up to 380px your name is hidden while the
+  button shows (the avatar stays; the name can be changed in Settings).
