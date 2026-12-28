@@ -10940,7 +10940,7 @@
     // Shows/hides the "Fix errors to continue" notice, and trims anything that
     // slipped past the caps. The beforeinput handler below already stops normal
     // typing, so the trim only ever catches input types whose payload it
-    // couldn't inspect (an odd paste, a drop, IME composition).
+    // couldn't inspect (IME composition, for one).
     function enforceErrorCap(quote) {
       const errIdx = firstErrorIndex(committed + typeInput.value, quote);
       if (errIdx !== -1) {
@@ -10982,7 +10982,18 @@
     // simply never lands - no value churn, no caret jump. Deletions of every
     // kind (backspace, delete, ctrl+backspace, cut, ctrl+A then backspace) fall
     // through untouched: they're the way back out of the block.
+    // No pasting or dropping text in: pasting the hard words would beat typing
+    // them. Keyboard suggestions and swipe typing arrive as other input types,
+    // so they still work.
+    const PASTE_INPUT_TYPES = new Set([
+      "insertFromPaste", "insertFromPasteAsQuotation", "insertFromDrop", "insertFromYank",
+    ]);
+    ["paste", "drop"].forEach((evt) => {
+      typeInput.addEventListener(evt, (e) => e.preventDefault());
+    });
+
     typeInput.addEventListener("beforeinput", (e) => {
+      if (PASTE_INPUT_TYPES.has(e.inputType)) { e.preventDefault(); return; }
       if (!room || typeInput.disabled) return;
       // The box is left enabled outside a live race on touch (see
       // keyboardParked) purely so the keyboard stays up. This is what makes it
@@ -10999,8 +11010,8 @@
       const end = typeInput.selectionEnd;
       if (start == null || end == null) return;
 
-      // insertFromPaste/insertFromDrop carry their text on dataTransfer instead
-      // of .data; if neither has it, let it through - enforceErrorCap trims it.
+      // insertReplacementText (keyboard suggestions, spelling fixes) can carry its
+      // text on dataTransfer instead of .data; if neither has it, let it through - enforceErrorCap trims it.
       let inserted = e.data;
       if (inserted == null && e.dataTransfer) inserted = e.dataTransfer.getData("text");
       if (inserted == null) return;
