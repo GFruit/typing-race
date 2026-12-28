@@ -4209,3 +4209,7 @@ The scaffold may instead generate the older `@colyseus/tools` style with
     a page that loses its connection otherwise rejoins by itself.
 - 2026-12-28: Going from a private room to the public lobby asks first. Every
   question like this (`ask()`) also closes with its X or a click outside.
+- 2026-12-28: The header above the sidebar slides open and closed with it (before, it
+  appeared at once) and is no longer 1px wider. The WPM chip, avatar and name keep
+  their places when the sidebar is collapsed. Opening it no longer flashes a page
+  scrollbar, which nudged the header (`overflow-x: clip` on `.layout`).

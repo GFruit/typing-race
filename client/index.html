@@ -756,6 +756,9 @@
          floats at the arena's right edge while the sidebar is collapsed. The
          compact layout also relies on this for its sheet/scrim. */
       position: relative;
+      /* While the sidebar slides open its contents are wider than it is. Without
+         this the page gets scrollbars for a moment, which nudge the header. */
+      overflow-x: clip;
     }
 
     .arena {
@@ -2806,24 +2809,29 @@
     @media (min-width: 820.02px) and (min-height: 520.02px),
            (min-width: 820.02px) and (pointer: fine),
            (min-width: 820.02px) and (pointer: none) {
+      header { transition: background-color .22s ease, border-color .22s ease; }
       html:not([data-sidebar="collapsed"]) header {
         background: none; border-bottom-color: transparent;
         backdrop-filter: none; -webkit-backdrop-filter: none;
       }
-      html:not([data-sidebar="collapsed"]) header::before {
+      header::before {
         content: ""; position: absolute; z-index: -1; pointer-events: none;
         top: 0; bottom: -1px; right: 0; width: 320px; /* = .sidebar; -1px covers the clear border */
+        box-sizing: border-box; /* the page-wide * rule doesn't reach ::before */
         background: var(--head-fill);
         border-left: 1px solid var(--head-line); border-bottom: 1px solid var(--head-line);
+        transition: width .22s ease, border-left-width .22s ease; /* in step with .sidebar */
       }
+      html[data-sidebar="collapsed"] header::before { width: 0; border-left-width: 0; }
       /* The identity box fills that column (320px less its 16px side padding
          and the divider): average WPM at the left edge, in line with the
-         sidebar's text, and avatar/name/gear at the right. */
-      html:not([data-sidebar="collapsed"]) header { padding-right: 16px; }
-      html:not([data-sidebar="collapsed"]) #identityBox { width: 287px; flex: none; justify-content: flex-end; }
-      html:not([data-sidebar="collapsed"]) #wpmStat { margin-right: auto; }
-      html:not([data-sidebar="collapsed"]) #usernameDisplay { max-width: 116px; }
-      html[data-wall="1"]:not([data-sidebar="collapsed"]) header::before {
+         sidebar's text, and avatar/name/gear at the right. The same with the
+         sidebar collapsed, so nothing jumps as it opens and closes. */
+      header { padding-right: 16px; }
+      #identityBox { width: 287px; flex: none; justify-content: flex-end; }
+      #wpmStat { margin-right: auto; }
+      #usernameDisplay { max-width: 116px; }
+      html[data-wall="1"] header::before {
         backdrop-filter: blur(calc(var(--chrome-frost, 0) * 20px)) saturate(calc(1 + var(--chrome-frost, 0) * .3));
         -webkit-backdrop-filter: blur(calc(var(--chrome-frost, 0) * 20px)) saturate(calc(1 + var(--chrome-frost, 0) * .3));
       }
