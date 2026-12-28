@@ -4236,3 +4236,5 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   typed, which can't be told apart from a suggestion.
 - 2026-12-28: Hovering the header avatar only zooms it slightly now; the red pencil
   badge and the square background are gone (user preference).
+- 2026-12-28: The WPM calendar tints faster days crimson instead of teal (user preference),
+  and today's outline is the text color, so it stands out from the tint.
