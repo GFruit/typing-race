@@ -4207,3 +4207,5 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   - Ban: what kick used to be (see above). It asks first, as it can't be undone.
   - The server says which it was (`"removed"`) before closing the connection, because
     a page that loses its connection otherwise rejoins by itself.
+- 2026-12-28: Going from a private room to the public lobby asks first. Every
+  question like this (`ask()`) also closes with its X or a click outside.

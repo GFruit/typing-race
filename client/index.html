@@ -1730,7 +1730,15 @@
       box-shadow: 0 24px 70px rgba(10, 11, 12, .6);
     }
     #askBox::backdrop { background: rgba(10, 11, 12, .55); }
-    #askTitle { margin: 0 0 8px; font-size: 18px; overflow-wrap: anywhere; }
+    #askClose {
+      position: absolute; top: 10px; right: 10px; width: 32px; height: 32px; padding: 0;
+      border: 0; border-radius: 8px; background: none; color: var(--c-soft); font-size: 14px; cursor: pointer;
+    }
+    #askClose:hover { background: rgba(140, 145, 150, .18); color: var(--c-ink); }
+    #askClose:focus-visible { outline: 2px solid var(--c-info); outline-offset: 1px; }
+    html[data-theme="light"] #askClose { color: var(--l-soft); }
+    html[data-theme="light"] #askClose:hover { color: var(--l-ink); }
+    #askTitle { margin: 0 28px 8px 0; font-size: 18px; overflow-wrap: anywhere; }
     #askText { margin: 0 0 20px; font-size: 14px; line-height: 1.5; color: var(--c-soft); }
     .ask-buttons { display: flex; justify-content: flex-end; gap: 10px; }
     .ask-buttons button { min-width: 96px; padding: 9px 16px; border-radius: 8px; font-size: 14px; font-weight: 650; }
@@ -3507,6 +3515,7 @@
       <button id="askCancel" class="btn-key" type="button">Cancel</button>
       <button id="askOk" class="btn-start" type="button"></button>
     </div>
+    <button id="askClose" type="button" aria-label="Close" title="Close">✕</button>
   </dialog>
 
   <!-- Daily and monthly WPM averages, opened from the header's WPM chip. -->
@@ -4495,11 +4504,15 @@
     calNext.onclick = () => stepCalendar(1);
     document.getElementById("calClose").onclick = () => wpmCal.close();
     // A press on the backdrop lands on the dialog itself, but outside its box.
-    wpmCal.addEventListener("pointerdown", (e) => {
-      const box = wpmCal.getBoundingClientRect();
-      if (e.target === wpmCal && (e.clientX < box.left || e.clientX > box.right ||
-          e.clientY < box.top || e.clientY > box.bottom)) wpmCal.close();
-    });
+    // On "click", not on press: a tap would otherwise also land on whatever is behind.
+    function onClickOutside(dialog, close) {
+      dialog.addEventListener("click", (e) => {
+        const box = dialog.getBoundingClientRect();
+        if (e.target === dialog && (e.clientX < box.left || e.clientX > box.right ||
+            e.clientY < box.top || e.clientY > box.bottom)) close();
+      });
+    }
+    onClickOutside(wpmCal, () => wpmCal.close());
     wpmCal.addEventListener("keydown", (e) => {
       e.stopPropagation(); // the page's own shortcuts (chat, Escape) stand down
       if (e.ctrlKey || e.altKey || e.metaKey) return;
@@ -5953,7 +5966,9 @@
       // Not on a button: someone in the middle of typing would press it with Space.
       askBox.focus();
     }
-    askCancel.onclick = () => askBox.close();
+    askCancel.onclick = document.getElementById("askClose").onclick = () => askBox.close();
+    // Not for "You were kicked": a stray click would take them away before they read it.
+    onClickOutside(askBox, () => { if (!removed) askBox.close(); });
     // The page's own shortcuts (chat, Escape) stand down.
     askBox.addEventListener("keydown", (e) => e.stopPropagation());
 
@@ -9722,7 +9737,12 @@
       }
       createRoomBtn.disabled = false; // also for coming back with the back button
     };
-    document.getElementById("leaveRoomBtn").onclick = () => location.assign("/");
+    document.getElementById("leaveRoomBtn").onclick = () => ask({
+      title: "Leave this room?",
+      text: "You'll go to the public lobby. To come back, you need the room link.",
+      ok: "Leave",
+      onOk: () => location.assign("/"),
+    });
 
     const roomLink = `${location.origin}/r/${roomCode}`;
     document.getElementById("roomInviteLink").textContent = roomLink.replace(/^https?:\/\//, "");
