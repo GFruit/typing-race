@@ -4234,3 +4234,5 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   suggestions and swipe typing still work. Client-only, so it stops casual cheating,
   not a modified client. Some Android keyboards insert clipboard text as if it were
   typed, which can't be told apart from a suggestion.
+- 2026-12-28: Hovering the header avatar only zooms it slightly now; the red pencil
+  badge and the square background are gone (user preference).
