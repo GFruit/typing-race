@@ -5219,7 +5219,7 @@
     // out not to cover the page (no keyboard, or it resizes the page itself) is
     // remembered as 0, which turns this off there.
     const KB_HEIGHTS_KEY = "typingRace.kbHeights";
-    const KB_EXPECT_MS = 700; // the keyboard has settled by then
+    const KB_EXPECT_MS = 1500; // even a slow keyboard has settled by then
     let kbHeights = {};
     try { kbHeights = JSON.parse(localStorage.getItem(KB_HEIGHTS_KEY)) || {}; } catch (e) {}
     let kbExpected = 0; // the height being held open right now; 0 = none
@@ -5274,15 +5274,19 @@
       if (kbClosing || !vv || !isTouchMode() || coveredByKeyboard(vv) <= 120) return;
       kbClosing = true;
       document.documentElement.style.setProperty("--kb-inset", "0px");
-      // If it's somehow still up after this, go back to what's measured.
-      kbClosingTimer = setTimeout(() => { endKeyboardClosing(); updateKeyboardInset(); }, KB_EXPECT_MS);
+      // If it's somehow still up after this, go back to what's measured. Generous,
+      // because giving up on a keyboard that's merely slow is itself a flicker:
+      // the shell shrinks, then grows again.
+      kbClosingTimer = setTimeout(() => { endKeyboardClosing(); updateKeyboardInset(); }, 3000);
     }
     // Not during the event itself: the blur comes from tapping a button, and
     // moving that button before its click arrives would make the tap miss. By
     // then it's also clear whether focus only moved to another field.
     document.addEventListener("focusout", () => {
       setTimeout(() => {
-        if (!raisesKeyboard(document.activeElement)) startKeyboardClosing();
+        if (raisesKeyboard(document.activeElement)) return;
+        startKeyboardClosing();
+        if (kbClosing) updateKeyboardInset(); // re-fit the text in the same frame
       }, 0);
     });
 
@@ -5301,10 +5305,12 @@
         // A browser that resizes the layout viewport for its keyboard reports
         // ~0 here and needs nothing from us (100dvh already shrank). The floor
         // also keeps a URL bar sliding in and out from reading as a keyboard.
-        if (covered > 120) {
-          inset = Math.round(covered);
-          // Not while pinch-zoomed: there the offset is the user looking around.
-          if (vv.scale < 1.01) pan = Math.min(inset, Math.max(0, Math.round(vv.offsetTop)));
+        if (covered > 120) inset = Math.round(covered);
+        // Still followed while the keyboard is closing: the page only slides back
+        // once it's gone. Not while pinch-zoomed: there the offset is the user
+        // looking around.
+        if ((inset || kbClosing) && vv.scale < 1.01) {
+          pan = Math.min(Math.round(Math.max(measured, covered)), Math.max(0, Math.round(vv.offsetTop)));
         }
       }
       document.documentElement.style.setProperty("--kb-pan", pan + "px");

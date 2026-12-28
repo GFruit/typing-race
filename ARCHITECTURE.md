@@ -4228,4 +4228,5 @@ The scaffold may instead generate the older `@colyseus/tools` style with
 - 2026-12-28: Up to 440px wide the header has no logo, which leaves room for the full
   name (replaces the smaller logo and hidden name from earlier today).
 - 2026-12-28: The same for the keyboard closing (leaving a race): the page grows back
-  as soon as the field loses focus, not once the keyboard is gone.
+  as soon as the field loses focus, not once the keyboard is gone. It waits up to 3
+  seconds for a slow keyboard; giving up sooner made the page shrink and grow again.
