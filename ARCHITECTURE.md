@@ -4221,3 +4221,7 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   When the browser slid the page up to show the typing box, `updateKeyboardInset()`
   took that for "no keyboard" and kept the page at full height. It now measures the
   keyboard alone and moves the page along with the slide (`--kb-pan`).
+- 2026-12-28: No more flicker when the phone keyboard opens. The page makes room for
+  it as soon as a field gets focus, so the browser has no reason to slide the page.
+  The keyboard's height is remembered per browser (`typingRace.kbHeights`); the
+  first time it's a guess.

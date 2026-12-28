@@ -5212,6 +5212,54 @@
     // input box behind the keyboard. visualViewport reports the covered strip;
     // publishing it as --kb-inset lets the CSS size the shell to the space
     // that's actually visible, which puts the typing box right above the keys.
+    // Make room for the keyboard the moment a field gets focus, before it opens.
+    // Otherwise the field starts out where the keys will be, and the browser
+    // slides the page up to reveal it: a visible flicker until we catch up.
+    // Needs the height in advance, so it's remembered per screen width (upright
+    // and sideways differ), with a guess for the first time. A browser that turns
+    // out not to cover the page (no keyboard, or it resizes the page itself) is
+    // remembered as 0, which turns this off there.
+    const KB_HEIGHTS_KEY = "typingRace.kbHeights";
+    const KB_EXPECT_MS = 700; // the keyboard has settled by then
+    let kbHeights = {};
+    try { kbHeights = JSON.parse(localStorage.getItem(KB_HEIGHTS_KEY)) || {}; } catch (e) {}
+    let kbExpected = 0; // the height being held open right now; 0 = none
+    let kbExpectTimer = 0;
+    // x scale: pinch-zooming shrinks vv.height too.
+    const coveredByKeyboard = (vv) => window.innerHeight - vv.height * vv.scale;
+    function endKeyboardExpectation() {
+      clearTimeout(kbExpectTimer);
+      kbExpectTimer = 0;
+      if (!kbExpected) return;
+      kbExpected = 0;
+      updateKeyboardInset();
+    }
+    document.addEventListener("focusin", (e) => {
+      const vv = window.visualViewport;
+      if (!vv || !compactLayout.matches || !isTouchMode()) return;
+      if (!e.target.matches("input:not([type=range], [type=file], [type=checkbox]), textarea")) return;
+      if (kbWasOpen || coveredByKeyboard(vv) > 120) return; // already up
+      const width = window.innerWidth;
+      kbExpected = Math.round(kbHeights[width] ?? window.innerHeight * 0.42);
+      // Only the size: the full update can re-render, which mustn't happen in the
+      // middle of a focus change. It follows when the keyboard reports in.
+      if (kbExpected) document.documentElement.style.setProperty("--kb-inset", kbExpected + "px");
+      clearTimeout(kbExpectTimer);
+      kbExpectTimer = setTimeout(() => {
+        const covered = Math.round(coveredByKeyboard(vv));
+        if (window.innerWidth === width) {
+          kbHeights[width] = covered > 120 ? covered : 0;
+          try { localStorage.setItem(KB_HEIGHTS_KEY, JSON.stringify(kbHeights)); } catch (e) {}
+        }
+        endKeyboardExpectation();
+      }, KB_EXPECT_MS);
+    });
+    // A blur drops the keyboard - unless focus is only moving to another field,
+    // whose own focusin follows right after.
+    document.addEventListener("focusout", (e) => {
+      if (!e.relatedTarget) endKeyboardExpectation();
+    });
+
     function updateKeyboardInset() {
       trackKeyboardPresence();
       const vv = window.visualViewport;
@@ -5220,8 +5268,8 @@
         // The keyboard's height alone. The browser may also slide the page up
         // to reveal the field (offsetTop); subtracting that here would read as
         // "no keyboard" and put the shell back to full height, with the text
-        // off screen. x scale: pinch-zooming shrinks vv.height too.
-        const covered = window.innerHeight - vv.height * vv.scale;
+        // off screen.
+        const covered = Math.max(coveredByKeyboard(vv), kbExpected);
         // A browser that resizes the layout viewport for its keyboard reports
         // ~0 here and needs nothing from us (100dvh already shrank). The floor
         // also keeps a URL bar sliding in and out from reading as a keyboard.
