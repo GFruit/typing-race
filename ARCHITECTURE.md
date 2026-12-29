@@ -4238,3 +4238,6 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   badge and the square background are gone (user preference).
 - 2026-12-28: The WPM calendar tints faster days crimson instead of teal (user preference),
   and today's outline is the text color, so it stands out from the tint.
+- 2026-12-29: On compact layouts Auto-join is in the bottom bar, between Play and the
+  chat button, instead of inside the chat sheet. It's hidden only while you're typing
+  in the bar, to leave the typing box its room. Client-only.

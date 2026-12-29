@@ -1436,7 +1436,7 @@
       min-width: 0; padding: 6px 12px; border-radius: 8px; font-size: 12px;
     }
 
-    /* The sidebar's top row: Auto-join, plus whichever icon buttons the
+    /* The sidebar's top row: Auto-join (in #mobileBar on compact layouts), plus whichever icon buttons the
        sheet needs (close / view toggle). */
     .sidebar-top {
       flex-shrink: 0; display: flex; align-items: center; gap: 8px;
@@ -2208,6 +2208,24 @@
         border: 0; border-radius: 11px; cursor: pointer;
       }
       #lobbyToggle:focus-visible { outline: 2px solid var(--c-info); outline-offset: 2px; }
+      /* Auto-join stands between them: a small switch over its name. */
+      #mobileBar #autoJoinBtn {
+        flex: 0 0 68px; flex-direction: column; justify-content: center; gap: 5px;
+        padding: 0; border-radius: 11px;
+        background: var(--k-key); color: var(--k-key-ink); box-shadow: 0 3px 0 rgb(var(--k-lip));
+        font-size: 11px; line-height: 1; letter-spacing: 0; white-space: nowrap;
+      }
+      #mobileBar #autoJoinBtn:focus-visible { outline-offset: 2px; }
+      #mobileBar #autoJoinBtn .ac-icon { display: none; }
+      #mobileBar #autoJoinBtn .ac-label { order: 1; flex: none; }
+      #mobileBar #autoJoinBtn .switch { width: 30px; height: 16px; }
+      #mobileBar #autoJoinBtn .switch::after { width: 12px; height: 12px; }
+      #mobileBar #autoJoinBtn .switch[data-on="1"]::after { transform: translateX(14px); }
+      /* While I'm typing in the bar, the typing box gets its room. */
+      html[data-race-bar="1"] #mobileBar[data-typing="1"] #autoJoinBtn { display: none; }
+      /* Which leaves the sheet's top row with nothing in the lobby, until the
+         short sheets below put their own buttons there. */
+      html:not([data-room]) .sidebar-top { display: none; }
       /* Unread chat, while the sheet is closed - a dot, not a count: the exact
          number of messages you missed isn't worth a second thing to read. */
       #lobbyUnread {
@@ -2300,11 +2318,13 @@
        unread dot. */
     @media (max-width: 820px) and (max-height: 560px),
            (max-height: 520px) and (pointer: coarse) {
+      html:not([data-room]) .sidebar-top { display: flex; padding-top: 6px; padding-bottom: 8px; }
       /* The view toggle, at the right of the always-visible top row. Icon only:
          the aria-label carries the meaning, the picture carries the rest. */
       #sheetViewToggle {
         display: grid; place-items: center;
         position: relative; flex-shrink: 0; /* anchors #sheetViewUnread */
+        margin-left: auto;
         width: 34px; height: 30px; padding: 0;
         background: var(--k-key); color: var(--k-key-ink); box-shadow: 0 3px 0 rgb(var(--k-lip));
         border: 0; border-radius: 9px; cursor: pointer;
@@ -3559,7 +3579,7 @@
   </dialog>
   <div id="tooltip" popover="manual" aria-hidden="true"></div>
   <div id="mobileBar">
-    <!-- #joinBtn is relocated here on compact layouts. -->
+    <!-- #joinBtn and #autoJoinBtn are relocated here on compact layouts. -->
     <button id="lobbyToggle" type="button" aria-label="Open lobby and chat" aria-expanded="false">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.1A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/>
@@ -4826,7 +4846,10 @@
     function placeJoinButton() {
       if (compactLayout.matches) {
         if (joinBtn.parentElement !== mobileBar) mobileBar.prepend(joinBtn);
+        // Auto-join goes with it: inside the sheet it was hidden behind the chat button.
+        if (autoJoinBtn.parentElement !== mobileBar) lobbyToggle.before(autoJoinBtn);
       } else {
+        if (autoJoinBtn.parentElement === mobileBar) sheetClose.after(autoJoinBtn);
         if (joinBtn.parentElement !== statusSlot) statusSlot.append(joinBtn); // after the banner/readout
       }
     }
@@ -5144,8 +5167,8 @@
                      (shortLayout.matches || isTouchMode());
       document.documentElement.dataset.raceBar = merged ? "1" : "0";
       if (merged) {
-        // Into the Join button's slot (before the chat toggle). Idempotent.
-        if (inputWrap.parentElement !== mobileBar) mobileBar.insertBefore(inputWrap, lobbyToggle);
+        // Into the Join button's slot (first in the bar). Idempotent.
+        if (inputWrap.parentElement !== mobileBar) mobileBar.prepend(inputWrap);
       } else if (inputWrap.parentElement !== stageEl) {
         // Back to the bottom of the typing panel (its markup home) - the input
         // sits inside the panel on both desktop and compact.
@@ -6869,6 +6892,7 @@
       // its own. (This runs while the keyboard is DOWN - joining is a tap on the
       // Join button, not the input - so the DOM move here never drops it.)
       raceInputShowing = showInputBox;
+      mobileBar.dataset.typing = iCanType ? "1" : "0"; // makes room for the box in the bar
       // Hiding the focused box closes the phone keyboard; grow back in the same
       // frame as the bar changes.
       if (!showInputBox && document.activeElement === typeInput && isTouchMode()) {
@@ -9826,6 +9850,10 @@
       autoJoinBtn.querySelector(".switch").dataset.on = autoJoin ? "1" : "0";
     }
     applyAutoJoinUi();
+    // Toggling it between races must not close the phone keyboard.
+    autoJoinBtn.addEventListener("mousedown", (e) => {
+      if (document.activeElement === typeInput) e.preventDefault();
+    });
     autoJoinBtn.onclick = () => {
       autoJoin = !autoJoin;
       localStorage.setItem(AUTO_JOIN_KEY, autoJoin ? "1" : "0");
