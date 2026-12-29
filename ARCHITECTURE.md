@@ -4241,3 +4241,5 @@ The scaffold may instead generate the older `@colyseus/tools` style with
 - 2026-12-29: On compact layouts Auto-join is in the bottom bar, between Play and the
   chat button, instead of inside the chat sheet. It's hidden only while you're typing
   in the bar, to leave the typing box its room. Client-only.
+- 2026-12-29: The WPM calendar colors days from red (slowest) over orange and yellow to
+  green (fastest), compared with your own other days (user preference; was crimson only).
