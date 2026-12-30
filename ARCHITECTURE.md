@@ -4243,3 +4243,7 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   in the bar, to leave the typing box its room. Client-only.
 - 2026-12-29: The WPM calendar colors days from red (slowest) over orange and yellow to
   green (fastest), compared with your own other days (user preference; was crimson only).
+- 2026-12-29: All race texts rewritten (502) because the old ones read as AI-written: 500 of
+  501 were a single sentence, mostly general wisdom. The new ones are short scenes, jokes and
+  facts, about 100 characters on average instead of 122. Some false facts were dropped. Rules
+  for adding more are at the top of `quotes.ts`.
