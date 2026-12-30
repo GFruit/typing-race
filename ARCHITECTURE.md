@@ -4263,3 +4263,14 @@ The scaffold may instead generate the older `@colyseus/tools` style with
 - 2026-12-30: The WPM calendar fits any window without scrolling. What a day shows depends on the room
   it has (container queries on `#calBody`): average, date and races, down to just a whole number. The
   tooltip keeps the exact values. Client-only.
+- 2026-12-30: On very short screens, where the host's invite button sits beside "Start race" without the
+  link, it reads "Invite players" ("Invite" if narrow) and is grey and smaller. It keeps its size when it
+  says "Link copied". The host's "Join race" is
+  red while nobody is in the race, since Start can't be pressed then. Client-only.
+- 2026-12-30: The host's Start button keeps its size when they join or leave the race. Client-only.
+- 2026-12-30: Fixed: on short screens the text no longer scrolled along with the racers while you watched.
+  It relied on repaints of the text, which are skipped since 2026-08-02 when only others progress. Client-only.
+- 2026-12-30: Fixed: with a see-through panel, a sliver of the line that just scrolled away showed above the
+  text. `#quoteClip` now cuts it off, replacing `#quoteTopMask`, which painted over it. Client-only.
+- 2026-12-30: The race tracks keep a faint grey bar when the panel is see-through, instead of disappearing
+  completely. The shared track still only fills with your own progress (user preference). Client-only.

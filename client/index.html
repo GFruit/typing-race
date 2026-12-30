@@ -1071,15 +1071,14 @@
        but near-gone once see-through is raised, so the rail melts into the image
        instead of banding across it. Defined once here; both themes' rails use it. */
     html { --rail-alpha: calc(var(--panel-alpha, 1) * var(--panel-alpha, 1)); }
-    /* The ghost-caret top-band mask (#quoteTopMask). Transparent whenever the
-       band has nothing to hide (see the data-race-live flag set in render); when
-       a race is live it fills with the wall colour, fading with the panel via
-       --rail-alpha exactly like the rails above so it melts into a see-through
-       wall rather than banding a solid bar across the top of the quote. Fully
-       opaque at the default solid panel, so it hides the outgoing line as before. */
-    html { --quote-mask: transparent; }
-    html[data-race-live="1"] { --quote-mask: rgba(var(--k-panel), var(--rail-alpha, 1)); }
     #sharedTrackBase { height: 100%; border-radius: 4px; background: rgba(var(--k-rail), var(--rail-alpha, 1)); }
+    /* As the rail fades, a faint grey takes over, so the track never disappears
+       completely. Mid-grey shows on dark and light backgrounds alike. */
+    #sharedTrackBase, .racer-track {
+      --rail-ghost: calc(1 - var(--rail-alpha, 1));
+      box-shadow: inset 0 0 0 1px rgba(128, 132, 138, calc(.3 * var(--rail-ghost))),
+                  inset 0 0 0 20px rgba(128, 132, 138, calc(.22 * var(--rail-ghost)));
+    }
     /* No transition, deliberately - see .shared-caret below: my own caret
        shares this exact value every render, and even a smoothing transition
        that both nominally share can drift the two apart by a visible sliver
@@ -1209,23 +1208,22 @@
        below, so it's on there whether or not this fires. See #quoteWrap above. */
     #quoteWrap[data-windowed="1"] { overflow-x: visible; overflow-y: clip; }
     #quoteWrap[data-windowed="1"]:has(#quote[data-ghosts="1"]) { --ghost-room: 12px; margin-top: -6px; }
-    #quoteWrap[data-windowed="1"] #quoteTopMask {
-      display: block; position: absolute; top: 0; left: 0; right: 0;
-      height: var(--ghost-room, 0px); background: var(--quote-mask); z-index: 2; pointer-events: none;
-    }
     /* Sizes to the quote and is the ghost layer's containing block, so the two
        share an origin. The slide transition makes a line advance read as a step
        on both layouts; it's inert until updateQuoteWindow actually translates it. */
     #quoteScroll { position: relative; }
+    /* Cuts the text off where the first visible line starts, so a line that scrolled
+       up doesn't show in the --ghost-room band above it, which only the lollipops
+       (outside this box) may use. */
+    #quoteClip { overflow-x: visible; overflow-y: clip; }
     #quoteScroll, #ghostScroll { transition: transform .18s ease-out; }
     /* The ghost carets' scroller. Shares #quote's origin: on desktop it fills
        #quoteWrap; on the compact layout it starts at the content top (below the
        --ghost-room band) so a caret measured relative to #quote lands right. It
        gets the SAME translateY as #quoteScroll (updateQuoteWindow), and sits
-       above #quoteTopMask so the top line's lollipop shows over the masked band. */
+       outside #quoteClip so the top line's lollipop can hang into the band. */
     #ghostScroll { position: absolute; top: var(--ghost-room, 0px); left: 0; right: 0; bottom: 0; pointer-events: none; z-index: 3; }
     #ghostLayer { position: absolute; inset: 0; pointer-events: none; }
-    #quoteTopMask { display: none; }
     .ghost-caret {
       position: absolute; width: 2px; border-radius: 2px; background: var(--c-info);
       /* Movement transition is gated by [data-smooth-carets] below. It only ever
@@ -1597,6 +1595,8 @@
       --travel: 5px !important;
       min-width: 210px; padding: 11px 28px; border-radius: 10px; font-size: 17px; font-weight: 650;
     }
+    /* The same size whether or not the host is in the race, so joining doesn't resize it. */
+    #hostStartBtn { min-width: 170px; padding: 11px 20px; }
     .btn-start:disabled { opacity: .5; cursor: default; }
     .btn-start:focus-visible { outline: 2px solid var(--c-info); outline-offset: 2px; }
     #hostStartNote { font-size: 13px; line-height: 1; color: var(--c-mute); }
@@ -1612,7 +1612,7 @@
     #statusSlot[data-cta="host"] { flex-flow: row wrap; align-content: center; gap: 10px 14px; }
     #statusSlot[data-cta="host"] #hostStart { display: contents; }
     #statusSlot[data-cta="host"] #hostStartNote { order: 1; flex: 0 0 100%; text-align: center; }
-    #statusSlot[data-cta="host"] :is(.btn, .btn-start) { min-width: 170px; padding: 11px 20px; }
+    #statusSlot[data-cta="host"] .btn { min-width: 170px; padding: 11px 20px; }
     #roomInvite {
       display: flex; align-items: center; gap: 12px;
       flex-shrink: 0; width: 100%; max-width: 640px; margin-top: 18px; padding: 8px 10px 10px 16px;
@@ -1624,6 +1624,13 @@
       font-family: var(--font-type); font-size: 16px; user-select: all;
     }
     #roomInvite .btn-start { --travel: 3px !important; min-width: 0; padding: 7px 14px; border-radius: 8px; font-size: 14px; flex-shrink: 0; }
+    /* The label with the link beside it; short screens show the others (see there). */
+    #roomInviteCopy :is(svg, .invite-full, .invite-tiny) { display: none; }
+    /* Both texts share one spot, so the button is always as wide as the longer one
+       and nothing moves when it says "Link copied". */
+    #roomInviteLabel { display: grid; text-align: center; }
+    #roomInviteLabel > span { grid-area: 1 / 1; }
+    #roomInviteCopy:not([data-copied]) .invite-done, #roomInviteCopy[data-copied] .invite-idle { visibility: hidden; }
     @media (max-width: 500px) { #roomInvite { padding-left: 12px; gap: 8px; } #roomInviteLink { font-size: 13px; } }
     html[data-theme="light"] #hostStartNote { color: var(--l-soft); }
     html[data-ink="light"] :is(#hostStartNote, #roomInviteLink) { color: #ffffff; }
@@ -2130,9 +2137,8 @@
          padding-top grows the clip box upward (the --ghost-room band); the
          negative margin puts most of it back so the text only drops by the few
          px of clearance wanted from the tracks. The band is inside the clip so
-         the current top line's lollipop can hang into it, but it's covered by
-         #quoteTopMask so the outgoing line's text sliver doesn't show there
-         (the lollipop layer sits above the mask). Nothing is reserved when the
+         the current top line's lollipop can hang into it, but #quoteClip
+         keeps the outgoing line's text sliver out of it. Nothing is reserved when the
          feature is off, which is the default. The horizontal overhang is handled
          separately by overflow-x: visible above - the sides have nothing to
          trade, so they simply never clip.
@@ -2140,7 +2146,7 @@
          protrudes only ~7px above its line box (measured), so 12px is enough to
          hold it fully with a couple px to spare for phones that render emoji a
          touch larger. It used to be 22px, which just wasted ~10px of precious
-         vertical space on a band that (now that it's masked) shows no text - that
+         vertical space on a band that shows no text - that
          reclaim is the whole point of this size. */
       #quoteWrap:has(#quote[data-ghosts="1"]) { --ghost-room: 12px; margin-top: -6px; }
       /* The lollipop lives in the leading between lines, and the mobile quote
@@ -2152,16 +2158,6 @@
          change reads as a step rather than a jump; under reduced motion it
          simply snaps. The ghost scroller slides in lock-step. */
       #quoteScroll, #ghostScroll { transition: transform .18s ease-out; will-change: transform; }
-      /* The opaque band mask (see the markup): covers the text sliver of the
-         line that just scrolled off, so the finished line fully vanishes instead
-         of leaving its top edge showing in the lollipop band. Matches the arena
-         background; sits above the text but below #ghostScroll (z-index 3) so
-         the current top line's lollipop still paints over it. */
-      #quoteTopMask {
-        display: block; position: absolute; top: 0; left: 0; right: 0;
-        height: var(--ghost-room, 0px); background: var(--quote-mask); z-index: 2;
-        pointer-events: none;
-      }
 
       /* The input rides the bottom of the arena instead of scrolling away with
          the text above it, so it's reachable the whole race however long the
@@ -2589,7 +2585,8 @@
            (max-height: 375px) and (pointer: coarse) {
       .stage:has(#hostStart:not([hidden])) :is(#leaderboard, #quoteWrap) { display: none; }
     }
-    /* Slimmer panel, and "Copy link" moves beside the Start button. */
+    /* Slimmer panel, and the invite button moves beside the Start button. Without the
+       link next to it, it says what it's for, and it's grey so Start stands out. */
     @media (max-width: 820px) and (max-height: 295px),
            (max-height: 295px) and (pointer: coarse) {
       .arena { padding-top: 6px; }
@@ -2599,7 +2596,12 @@
       .stage:has(#hostStart:not([hidden])) :is(#statusSlot, #hostStart, #roomInvite) { display: contents; }
       #hostStartBtn, #statusSlot[data-cta] #hostStartBtn { min-width: 0; padding: 9px 18px; }
       #roomInviteLink { display: none; }
-      #roomInvite .btn-start { padding: 9px 14px; }
+      #roomInvite .btn-start {
+        --lip: rgb(var(--k-lip)); background: var(--k-key); color: var(--k-key-ink);
+        display: flex; align-items: center; gap: 6px; padding: 7px 12px; font-size: 13px;
+      }
+      #roomInviteCopy .invite-link { display: none; }
+      #roomInviteCopy :is(svg, .invite-full) { display: block; }
       #statusSlot #hostStartNote { order: 1; flex: 0 0 100%; text-align: center; }
       /* Beside my result there's no room for it. It's in the chat panel too. */
       .stage:has(#bigReadout[data-visible="1"]) #roomInvite { display: none; }
@@ -2608,6 +2610,10 @@
       .stage:not(:has(#bigReadout[data-visible="1"])) #raceTimer { display: none; }
       /* The header stays while you're not racing, so the text may shrink to one line. */
       html:not([data-race-bar="1"]) #quoteWrap { min-height: calc(var(--quote-line, 29px) + var(--ghost-room, 0px)); }
+    }
+    @media (max-width: 360px) and (max-height: 295px) {
+      #roomInviteCopy .invite-full { display: none; }
+      #roomInviteCopy .invite-tiny { display: block; }
     }
     /* Only the number and the text during a race. */
     @media (max-width: 820px) and (max-height: 245px),
@@ -2657,12 +2663,11 @@
       .stage, .stage:has(#hostStart:not([hidden])) { flex: 1 1 auto; justify-content: center; align-content: center; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
       .stage[data-idle="1"]:not(:has(#statusSlot[data-empty="1"])) #quoteWrap { display: none; }
       .stage[data-idle="1"] #quoteWrap { min-height: calc(var(--quote-line, 29px) + var(--ghost-room, 0px)); }
-      #hostStartBtn, #statusSlot[data-cta] #hostStartBtn, #roomInvite .btn-start { padding: 5px 14px; font-size: 14px; }
+      #hostStartBtn, #statusSlot[data-cta] #hostStartBtn { padding: 5px 14px; font-size: 14px; }
+      #roomInvite .btn-start { padding: 4px 10px; }
       html:not([data-race-bar="1"]) .arena { padding-top: 0; }
       html:not([data-race-bar="1"]) #bigReadout .readout-number { font-size: 20px; }
       #raceTimer { top: 0; left: 0; }
-      #quoteWrap[data-windowed] #quoteTopMask { background: var(--c-wall); }
-      html[data-wall="1"] #quoteWrap[data-windowed] #quoteTopMask { background: none; }
     }
 
     /* --- Narrow windows (half a screen at 300% zoom and up) ---
@@ -3575,23 +3580,15 @@
            drift away from the text they belong to. On desktop the window has
            no height limit and nothing ever slides, so this is inert there. -->
       <div id="quoteWrap">
-        <div id="quoteScroll">
-          <div id="quote"></div>
+        <div id="quoteClip">
+          <div id="quoteScroll">
+            <div id="quote"></div>
+          </div>
         </div>
-        <!-- Compact layout only: an opaque strip over the ghost-lollipop band at
-             the very top of the window. The band is inside the vertical clip so
-             the CURRENT top line's lollipop can hang into it, but the same band
-             would otherwise reveal the bottom sliver of the line that just
-             scrolled up and off. The mask hides that text sliver; #ghostLayer
-             sits ABOVE it (higher z-index, separate scroller) so the lollipop
-             still shows. Zero-height and inert on desktop (--ghost-room is 0). -->
-        <div id="quoteTopMask"></div>
         <!-- Ghost carets ride in their own scroller, translated in lock-step
-             with #quoteScroll (see updateQuoteWindow), so the mask above can sit
-             BETWEEN the text and the lollipops in the stacking order - which a
-             single shared scroller (its own stacking context via will-change)
-             wouldn't allow. Shares #quote's origin, so the measured caret
-             positions still line up. -->
+             with #quoteScroll (see updateQuoteWindow), outside #quoteClip so the
+             top line's lollipop isn't cut off. Shares #quote's origin, so the
+             measured caret positions still line up. -->
         <div id="ghostScroll">
           <div id="ghostLayer"></div>
           <!-- My own gliding caret (smooth-motion mode). Sibling of #ghostLayer
@@ -3603,7 +3600,16 @@
       </div>
       <div id="roomInvite" hidden>
         <span id="roomInviteLink"></span>
-        <button id="roomInviteCopy" class="btn-start" type="button">Copy link</button>
+        <button id="roomInviteCopy" class="btn-start" type="button">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/>
+            <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>
+          </svg>
+          <span id="roomInviteLabel" aria-live="polite">
+            <span class="invite-idle"><span class="invite-link">Copy link</span><span class="invite-full">Invite players</span><span class="invite-tiny">Invite</span></span>
+            <span class="invite-done"><span class="invite-link">Link copied</span><span class="invite-full">Link copied</span><span class="invite-tiny">Copied</span></span>
+          </span>
+        </button>
       </div>
       <div id="inputWrap">
         <!-- autocorrect/autocapitalize/spellcheck are all off because a phone
@@ -5906,7 +5912,7 @@
         // when the runner we were following left the front (finished/left) and
         // the next one is behind the current view. Hold if they're still on
         // screen; otherwise let it jump back to catch them.
-        top = (cur != null && desired < cur && frontVisible) ? cur : desired;
+        top = (cur != null && desired < cur && frontVisible) ? Math.min(cur, maxLine) : desired;
       }
       followWindowLine = top;
       return top;
@@ -6940,7 +6946,9 @@
       // it beside the number.
       // The host's Start button takes the center, so it goes beside or, once
       // they're in, to the corner.
-      joinBtn.dataset.state = iStart && !iAmIn ? "beside" : (iAmRacing || iStart) ? "racing" : "idle";
+      // With nobody in, Start can't be pressed and joining is the next step, so the
+      // button stays red ("idle") instead of grey ("beside").
+      joinBtn.dataset.state = iStart && !iAmIn && racerTotal > 0 ? "beside" : (iAmRacing || (iStart && iAmIn)) ? "racing" : "idle";
       createRoomBtn.hidden = iAmIn;
       statusSlot.dataset.cta = (state.phase === "countdown" && !iAmRacing) ? "row" : "";
       // Nothing about my status goes in the header: the button above says it
@@ -7024,15 +7032,6 @@
 
       // "host": the wait for the host, which desktop shows (unlike "waiting").
       phaseBanner.dataset.phase = awaitingHost && iAmIn ? "host" : state.phase;
-      // The ghost-caret top band (#quoteTopMask) only has an outgoing text
-      // sliver to hide while the quote is actually being scrolled through a
-      // race - racing, or held on the results screen where it stopped. Idle
-      // (nobody's joined, or a race hasn't started) it covers nothing, so it
-      // stays transparent and the reserved band just shows the wall behind it,
-      // instead of standing an opaque bar over a see-through wall. See the
-      // --quote-mask CSS.
-      document.documentElement.dataset.raceLive =
-        (state.phase === "racing" || state.phase === "finished") ? "1" : "0";
       if (awaitingHost && (iAmIn || state.phase === "finished")) {
         const host = state.players.get(state.hostId);
         const text = `Waiting for ${host ? host.name : "the host"} to start`;
@@ -7250,6 +7249,10 @@
         quoteEl.dataset.placeholder = "0";
         renderQuote(state.quote, "", null, null, false);
       }
+
+      // Watching a race: scroll the text along with the racers. renderQuote skips the
+      // repaint (and with it this) when only other players' progress changed.
+      if (spectatorFollowActive() && quoteWrap.dataset.windowed === "1") updateQuoteWindow();
 
       // Experimental: overlay other racers' live carets on the text. Runs after
       // the quote is (re)rendered so the char spans exist to measure against.
@@ -10169,9 +10172,8 @@
 
     const roomLink = `${location.origin}/r/${roomCode}`;
     document.getElementById("roomInviteLink").textContent = roomLink.replace(/^https?:\/\//, "");
-    // `label` is the element whose text says "Link copied" for a moment.
-    function wireCopyLink(button, label) {
-      const text = label.textContent;
+    // `showCopied(true)` makes the button say "Link copied", (false) puts it back.
+    function wireCopyLink(button, showCopied) {
       let timer = 0;
       button.onclick = async () => {
         try {
@@ -10180,13 +10182,16 @@
           prompt("Copy this link:", roomLink); // clipboard blocked by the browser
           return;
         }
-        label.textContent = "Link copied";
+        showCopied(true);
         clearTimeout(timer);
-        timer = setTimeout(() => { label.textContent = text; }, 2000);
+        timer = setTimeout(() => showCopied(false), 2000);
       };
     }
-    wireCopyLink(document.getElementById("copyLinkBtn"), document.getElementById("copyLinkLabel"));
-    wireCopyLink(document.getElementById("roomInviteCopy"), document.getElementById("roomInviteCopy"));
+    wireCopyLink(document.getElementById("copyLinkBtn"), (copied) => {
+      document.getElementById("copyLinkLabel").textContent = copied ? "Link copied" : "Copy room link";
+    });
+    const roomInviteCopy = document.getElementById("roomInviteCopy");
+    wireCopyLink(roomInviteCopy, (copied) => roomInviteCopy.toggleAttribute("data-copied", copied));
 
     // Track display picker (Settings): "default" (a stacked track per racer,
     // the original design), "shared" (one big track, everyone's caret on it -
@@ -11442,7 +11447,7 @@
       // layout the window clips to a WHOLE number of lines (see
       // updateQuoteWindow), so a line only partly in view is pushed out entirely
       // - and a ghost caret riding on it must vanish with its line rather than
-      // linger as a sliver poking past the clip. winTop sits below the masked
+      // linger as a sliver poking past the clip. winTop sits below the
       // ghost-lollipop band; winBottom is the clip edge. On desktop the wrap has
       // no height cap, so this spans the whole quote and hides nothing.
       const wrapRect = quoteWrap.getBoundingClientRect();
