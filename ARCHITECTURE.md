@@ -4247,3 +4247,19 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   501 were a single sentence, mostly general wisdom. The new ones are short scenes, jokes and
   facts, about 100 characters on average instead of 122. Some false facts were dropped. Rules
   for adding more are at the top of `quotes.ts`.
+- 2026-12-30: Fixed overlapping elements on very short screens (high browser zoom), worst for a
+  private room's host. The status slot no longer shrinks below its content. As height runs out
+  things step aside instead: the host's screen drops tracks and text, then "Copy link" moves
+  beside the Start button; a race keeps just the WPM and the text. Client-only.
+- 2026-12-30: "Show racers on text" no longer widens the line spacing on short screens (430px
+  high or less); the racers' emoji are smaller there instead. Removed the "Press Play to start a
+  race" line: the button says it.
+- 2026-12-30: Very narrow windows (half a screen at 300% zoom and up, 260px wide or less) have their own
+  layout: Play is the biggest button, Auto-join moves into the top row of the chat sheet, your name is
+  only in Settings, and the prompts in the typing box use shorter wording. People watching a race on a
+  short screen can get a single line of text instead of a cut-off second one. Client-only.
+- 2026-12-30: On very short screens (245px or less) the chat view is only messages and the input; the
+  host's "Viewers can chat" is at the top of the players view there. Client-only.
+- 2026-12-30: The WPM calendar fits any window without scrolling. What a day shows depends on the room
+  it has (container queries on `#calBody`): average, date and races, down to just a whole number. The
+  tooltip keeps the exact values. Client-only.

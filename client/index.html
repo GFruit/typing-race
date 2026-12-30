@@ -212,6 +212,9 @@
       --cal-ink: var(--l-ink); --cal-mute: var(--l-soft); --cal-focus: var(--l-cyan);
       --cal-scale: linear-gradient(90deg in oklab, #ee8a86, #f3b27a 33%, #f2da7c 66%, #8fcf90);
     }
+    /* The head and foot keep their height; the days take what's left. */
+    #wpmCal[open] { display: flex; flex-direction: column; }
+    .cal-head, .cal-foot { flex-shrink: 0; }
     #wpmCal::backdrop { background: rgba(10, 11, 12, .55); }
     .cal-head { display: flex; align-items: center; gap: 4px; margin-bottom: 12px; }
     .cal-head button {
@@ -230,7 +233,8 @@
        browsing: a month with fewer weeks gets taller rows. */
     #calBody {
       display: flex; flex-direction: column; gap: 6px;
-      height: clamp(290px, calc(100dvh - 170px), 470px);
+      flex: 0 1 clamp(290px, calc(100dvh - 170px), 470px); min-height: 0;
+      container: cal / size; /* what fits in a day depends on this box, see below */
     }
     .cal-week, .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
     .cal-week { font-size: 12px; font-weight: 600; color: var(--cal-mute); text-align: center; }
@@ -251,6 +255,8 @@
     .cal-cell[data-now] { box-shadow: inset 0 0 0 2px var(--cal-ink), inset 0 0 0 4px var(--cal-bg); }
     .cal-avg { font-size: 20px; font-weight: 700; }
     .cal-races { font-size: 11px; }
+    /* Shorter wording for small calendars: whole numbers, "Dec 2026". */
+    .cal-round, .cal-short { display: none; }
     .cal-grid[data-mode="month"] .cal-cell[data-raced] { padding-top: 16px; }
     .cal-grid[data-mode="year"] .cal-date { position: static; font-size: 14px; }
     .cal-grid[data-mode="year"] .cal-avg { font-size: 24px; }
@@ -281,29 +287,117 @@
       .cal-date { top: 3px; left: 5px; font-size: 11px; }
       .cal-avg { font-size: 15px; }
       .cal-races { font-size: 10px; }
-      .cal-grid[data-mode="year"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-      .cal-grid[data-mode="year"] .cal-avg { font-size: 20px; }
       /* The summary gets the whole line, so the box keeps its height. */
       .cal-foot { padding: 0 2px; }
       #calLegend { display: none; }
     }
     @media (max-width: 375px) { #calToday { display: none; } }
-    /* Too narrow for "12 races" inside a day; the tooltip still has it. */
-    @media (max-width: 350px) {
-      .cal-grid[data-mode="month"] .cal-races { display: none; }
-      .cal-avg { font-size: 13px; }
-    }
-    /* A phone held sideways: thin rows, with the date beside the number. */
+
+    /* Small windows (phones held sideways, high zoom): the box fills the window and
+       its head and foot shrink. */
     @media (max-height: 460px) {
-      #wpmCal { padding: 10px 16px; }
+      #wpmCal { padding: 8px 14px; }
       .cal-head { margin-bottom: 4px; }
-      #calBody { height: max(210px, calc(100dvh - 132px)); gap: 4px; }
-      .cal-grid { gap: 4px; }
-      .cal-foot { margin-top: 8px; }
-      .cal-grid[data-mode="month"] .cal-races { display: none; }
-      .cal-grid[data-mode="month"] .cal-cell[data-raced] { padding: 0; }
-      .cal-grid[data-mode="month"] .cal-avg { font-size: 16px; }
+      #calBody { flex-basis: 470px; }
+      .cal-foot { margin-top: 6px; }
     }
+    @media (max-height: 300px), (max-width: 260px) {
+      #wpmCal { width: min(680px, calc(100vw - 8px)); max-height: calc(100dvh - 8px); padding: 5px 8px; border-radius: 12px; }
+      .cal-head button { height: 28px; min-width: 28px; padding: 0 4px; }
+      #calTitle { font-size: 15px; }
+      .cal-foot { margin-top: 4px; font-size: 11px; }
+    }
+    @media (max-width: 260px) {
+      #wpmCal { padding: 4px 5px; }
+      #calTitle { font-size: 13px; }
+      #calTitle svg, .cal-long { display: none; }
+      .cal-short { display: inline; }
+    }
+    @media (max-height: 200px), (max-width: 200px) {
+      .cal-head { margin-bottom: 2px; }
+      .cal-head button { height: 22px; min-width: 22px; padding: 0 2px; }
+      .cal-foot { margin-top: 2px; font-size: 10px; line-height: 1.2; }
+    }
+
+    /* What a day (or month) shows, by the room the days have. The tooltip always
+       has the exact numbers. */
+    /* Today's ring without the gap inside it, which would touch the numbers. */
+    @container cal (max-width: 600px) {
+      .cal-cell[data-now] { box-shadow: inset 0 0 0 1.5px var(--cal-ink); }
+    }
+    @container cal (max-width: 400px) { .cal-grid[data-mode="month"] .cal-avg { font-size: 14px; } }
+    @container cal (max-width: 340px) { .cal-grid[data-mode="month"] { .cal-avg { font-size: 13px; } .cal-races { font-size: 9px; } } }
+    @container cal (max-width: 200px) { .cal-cell[data-now] { box-shadow: inset 0 0 0 1px var(--cal-ink); } }
+    @container cal (max-width: 520px) {
+      .cal-grid[data-mode="year"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .cal-grid[data-mode="year"] .cal-avg { font-size: 20px; }
+    }
+    @container cal (max-width: 320px) {
+      .cal-week, .cal-grid { gap: 2px; }
+      .cal-cell { padding: 1px; border-radius: 5px; }
+      .cal-grid[data-mode="month"] :is(.cal-races, .cal-exact) { display: none; }
+      .cal-grid[data-mode="month"] .cal-round { display: inline; }
+      .cal-grid[data-mode="month"] .cal-avg { font-size: 13px; }
+      .cal-date { top: 2px; left: 4px; font-size: 10px; }
+    }
+    @container cal (max-height: 430px) { .cal-grid[data-mode="month"] .cal-races { display: none; } }
+    /* Short: the date beside the number, or above it in a narrow day. */
+    @container cal (max-height: 345px) {
+      .cal-races { display: none; }
+      .cal-week, .cal-grid { gap: 3px; }
+      .cal-cell { border-radius: 6px; }
+      .cal-grid[data-mode="month"] .cal-cell { flex-direction: row; justify-content: space-between; padding: 0 5px; }
+      .cal-grid[data-mode="month"] .cal-cell[data-raced] { padding-top: 0; }
+      .cal-grid[data-mode="month"] .cal-cell[data-now] { padding: 0 9px; }
+      .cal-grid[data-mode="month"] .cal-date { position: static; }
+      .cal-grid[data-mode="month"] .cal-avg { font-size: 15px; }
+      .cal-grid[data-mode="year"] .cal-date { font-size: 11px; }
+      .cal-grid[data-mode="year"] .cal-avg { font-size: 15px; }
+    }
+    @container cal (max-height: 345px) and (min-width: 400px) {
+      .cal-grid[data-mode="month"] .cal-avg, .cal-grid[data-mode="year"] .cal-avg { font-size: 18px; }
+    }
+    @container cal (max-height: 345px) and (min-width: 200px) {
+      .cal-grid[data-mode="year"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+    @container cal (max-height: 345px) and (max-width: 600px) {
+      .cal-grid[data-mode="month"] .cal-exact { display: none; }
+      .cal-grid[data-mode="month"] .cal-round { display: inline; }
+      .cal-grid[data-mode="month"] .cal-date { font-size: 10px; }
+      .cal-grid[data-mode="month"] .cal-avg { font-size: 13px; }
+    }
+    @container cal (max-height: 345px) and (max-width: 600px) {
+      .cal-grid[data-mode="month"] .cal-cell, .cal-grid[data-mode="month"] .cal-cell[data-now] { padding: 0 4.5px; }
+    }
+    @container cal (max-height: 345px) and (max-width: 350px) { .cal-grid[data-mode="month"] .cal-avg { font-size: 12px; } }
+    @container cal (max-height: 345px) and (max-width: 320px) {
+      .cal-week, .cal-grid { gap: 2px; }
+      .cal-cell { border-radius: 4px; }
+      .cal-grid[data-mode="month"] .cal-cell { flex-direction: column; justify-content: center; gap: 0; padding: 0; line-height: 1; }
+      .cal-grid[data-mode="month"] .cal-cell[data-now] { padding: 0; }
+      .cal-grid[data-mode="month"] .cal-cell[data-raced] .cal-date { font-size: 9px; }
+      .cal-grid[data-mode="month"] .cal-avg { font-size: 12px; }
+    }
+    /* Only the date, or on a day with races only the number. */
+    @container cal (max-height: 175px) and (max-width: 320px) {
+      .cal-grid[data-mode="month"] .cal-cell[data-raced] .cal-date { display: none; }
+      .cal-grid[data-mode="month"] .cal-avg { font-size: min(12px, 6cqw); }
+      .cal-grid[data-mode="month"] .cal-date { font-size: min(10px, 6cqw); }
+    }
+    @container cal (max-height: 130px) {
+      .cal-week { display: none; }
+      .cal-week, .cal-grid { gap: 2px; }
+      .cal-cell { line-height: 1; }
+      .cal-grid[data-mode="month"] .cal-avg { font-size: min(12px, 6cqw); }
+      .cal-grid[data-mode="year"] .cal-cell { flex-direction: row; justify-content: space-evenly; gap: 0; }
+      .cal-grid[data-mode="year"] .cal-date { font-size: 8.5px; }
+      .cal-grid[data-mode="year"] .cal-avg { font-size: 11px; }
+      .cal-grid[data-mode="year"] .cal-exact { display: none; }
+      .cal-grid[data-mode="year"] .cal-round { display: inline; }
+    }
+    @media (max-width: 160px) { #calTitle { padding: 0 0 0 4px; font-size: 12px; letter-spacing: -.02em; } }
+    @container cal (max-width: 230px) { .cal-week i { display: none; } }
+    .cal-week i { font-style: normal; }
     @media (prefers-reduced-motion: no-preference) {
       #wpmCal[open] { animation: settings-in .15s ease-out; }
       #calBody[data-zoom] { animation: cal-zoom .2s ease-out; }
@@ -847,6 +941,7 @@
        for the other never pushes the text below it down. */
     #statusSlot {
       min-height: 74px; margin-bottom: 16px;
+      flex-shrink: 0; /* squeezed, its buttons would spill over the text below */
       display: flex; flex-direction: column; align-items: center; justify-content: center;
     }
     /* Top-of-arena status line for the idle ("Waiting for racers…") and
@@ -1520,7 +1615,7 @@
     #statusSlot[data-cta="host"] :is(.btn, .btn-start) { min-width: 170px; padding: 11px 20px; }
     #roomInvite {
       display: flex; align-items: center; gap: 12px;
-      width: 100%; max-width: 640px; margin-top: 18px; padding: 8px 10px 10px 16px;
+      flex-shrink: 0; width: 100%; max-width: 640px; margin-top: 18px; padding: 8px 10px 10px 16px;
       background: rgba(var(--k-field), var(--panel-alpha, 1));
       border: 1px solid var(--k-field-edge); border-radius: 8px;
     }
@@ -1949,6 +2044,7 @@
          five racers on "All tracks", keyboard up, which leaves the arena about
          400px - so that two full lines of quote still fit. */
       #statusSlot { min-height: 52px; margin-bottom: 6px; }
+      #statusSlot[data-empty="1"] { display: none; } /* Play is in the bottom bar */
       #bigReadout .readout-number { font-size: 30px; }
       /* Measured, not guessed: with five racers and the keyboard up the arena
          content box is 387px and every pixel is spoken for, so the gap and the
@@ -1966,7 +2062,7 @@
          absorbs the squeeze down to its two-line floor, and in the genuinely
          impossible case (tiny phone, five racers, keyboard up) the arena
          scrolls, which is survivable in a way that a clipped racer is not. */
-      #leaderboard[data-mode="default"] { flex-shrink: 0; }
+      #leaderboard { flex-shrink: 0; }
       .racer-name { font-size: 12px; margin-bottom: 3px; }
       .racer-track { height: 11px; }
       .racer-emoji { font-size: 17px; }
@@ -2475,6 +2571,157 @@
       #bigReadout .readout-number { font-size: 26px; }
       .arena { padding-top: 8px; }
       #leaderboard { margin-bottom: 10px; }
+    }
+
+    /* --- Short arenas (high browser zoom, small landscape phones) ---
+       What matters least steps aside, so nothing overlaps or needs scrolling.
+       data-idle: no race is being counted down or run. */
+    @media (max-width: 820px) and (max-height: 430px),
+           (max-height: 430px) and (pointer: coarse) {
+      #roomInvite { margin-top: 10px; }
+      /* "Show racers on text": smaller emoji instead of extra space between lines. */
+      #quote[data-ghosts="1"] { line-height: 1.7; }
+      .ghost-caret-emoji { font-size: 11px; margin-bottom: 0; }
+      #quoteWrap:is([data-windowed], :not([data-windowed])):has(#quote[data-ghosts="1"]) { --ghost-room: 8px; margin-top: -4px; }
+    }
+    /* The host's controls: no tracks or text (it's shown during the countdown). */
+    @media (max-width: 820px) and (max-height: 375px),
+           (max-height: 375px) and (pointer: coarse) {
+      .stage:has(#hostStart:not([hidden])) :is(#leaderboard, #quoteWrap) { display: none; }
+    }
+    /* Slimmer panel, and "Copy link" moves beside the Start button. */
+    @media (max-width: 820px) and (max-height: 295px),
+           (max-height: 295px) and (pointer: coarse) {
+      .arena { padding-top: 6px; }
+      .stage { margin: 0 0 8px; padding: 8px 14px; }
+      #statusSlot { min-height: 0; }
+      .stage:has(#hostStart:not([hidden])) { flex-flow: row wrap; justify-content: center; gap: 10px 14px; }
+      .stage:has(#hostStart:not([hidden])) :is(#statusSlot, #hostStart, #roomInvite) { display: contents; }
+      #hostStartBtn, #statusSlot[data-cta] #hostStartBtn { min-width: 0; padding: 9px 18px; }
+      #roomInviteLink { display: none; }
+      #roomInvite .btn-start { padding: 9px 14px; }
+      #statusSlot #hostStartNote { order: 1; flex: 0 0 100%; text-align: center; }
+      /* Beside my result there's no room for it. It's in the chat panel too. */
+      .stage:has(#bigReadout[data-visible="1"]) #roomInvite { display: none; }
+      /* The clock stands beside the number. Someone watching has none, so it would
+         be on top of the text. */
+      .stage:not(:has(#bigReadout[data-visible="1"])) #raceTimer { display: none; }
+      /* The header stays while you're not racing, so the text may shrink to one line. */
+      html:not([data-race-bar="1"]) #quoteWrap { min-height: calc(var(--quote-line, 29px) + var(--ghost-room, 0px)); }
+    }
+    /* Only the number and the text during a race. */
+    @media (max-width: 820px) and (max-height: 245px),
+           (max-height: 245px) and (pointer: coarse) {
+      header { padding-top: 4px; padding-bottom: 4px; }
+      #mobileBar { padding-top: 6px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+      #mobileBar .btn { padding: 9px; }
+      #typeInput { padding-top: 8px; padding-bottom: 8px; }
+      .arena { padding-top: 4px; }
+      .stage { margin-bottom: 4px; padding: 5px 14px; }
+      #statusSlot { margin-bottom: 4px; }
+      .stage:has(#hostStart:not([hidden])) { padding-bottom: 10px; }
+      #statusSlot #hostStartNote, #leaderboard, #bigReadout .readout-cap { display: none; }
+      #bigReadout .readout-number { margin: 0; font-size: 24px; }
+      /* "WPM" beside the number instead of below it. */
+      #bigReadout[data-mode="wpm"] .readout-number { white-space: nowrap; }
+      #bigReadout[data-mode="wpm"] .readout-number:not([data-rank])::after {
+        content: "WPM"; display: inline; margin: 0 0 0 4px; font-size: 11px; letter-spacing: 0; opacity: .65;
+      }
+      #statusSlot[data-cta="row"] #hostStartBtn { padding: 9px 14px; }
+      #phaseBanner .dots { display: none; }
+      /* Racers only show on the text during a race. */
+      .stage[data-idle="1"] #quoteWrap:is([data-windowed], :not([data-windowed])):has(#quote[data-ghosts="1"]) { --ghost-room: 0px; margin-top: 0; }
+      #phaseBanner { font-size: 11px; letter-spacing: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    }
+    /* Settings and the avatar picker cover the header too (they have a close button). */
+    @media (max-width: 820px) and (max-height: 245px),
+           (max-height: 245px) and (pointer: coarse) {
+      #emojiPicker, #settingsPanel { top: calc(6px + var(--kb-pan)); bottom: calc(var(--kb-inset, 0px) - var(--kb-pan) + 6px); }
+      html[data-wall="1"] :is(#emojiPicker, #settingsPanel) { top: 6px; }
+      /* The chat view is just the messages and the input. The host's "Viewers can chat"
+         is in the players view (placeChatSwitch), which scrolls as a whole. */
+      .panel { padding: 6px 0 calc(8px + env(safe-area-inset-bottom)) 12px; }
+      .panel .section-header { display: none; }
+      #chatMessages { margin-bottom: 6px; }
+      .chat-msg { padding-right: 12px; }
+      #chatForm { padding-right: 12px; }
+      #chatInput { padding: 4px 8px; }
+      .sidebar[data-sheet-view="players"] .roster { display: block; overflow-y: auto; padding: 8px 0 8px 12px; }
+      .roster #racersList { overflow: visible; max-height: none; }
+      .roster #chatSwitch { margin: 0 0 8px; }
+      .roster .section-header ~ .section-header { margin-top: 8px; }
+    }
+    /* Barely any height left: no panel, and between races no text. */
+    @media (max-width: 820px) and (max-height: 189px),
+           (max-height: 189px) and (pointer: coarse) {
+      .stage, .stage:has(#hostStart:not([hidden])) { flex: 1 1 auto; justify-content: center; align-content: center; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+      .stage[data-idle="1"]:not(:has(#statusSlot[data-empty="1"])) #quoteWrap { display: none; }
+      .stage[data-idle="1"] #quoteWrap { min-height: calc(var(--quote-line, 29px) + var(--ghost-room, 0px)); }
+      #hostStartBtn, #statusSlot[data-cta] #hostStartBtn, #roomInvite .btn-start { padding: 5px 14px; font-size: 14px; }
+      html:not([data-race-bar="1"]) .arena { padding-top: 0; }
+      html:not([data-race-bar="1"]) #bigReadout .readout-number { font-size: 20px; }
+      #raceTimer { top: 0; left: 0; }
+      #quoteWrap[data-windowed] #quoteTopMask { background: var(--c-wall); }
+      html[data-wall="1"] #quoteWrap[data-windowed] #quoteTopMask { background: none; }
+    }
+
+    /* --- Narrow windows (half a screen at 300% zoom and up) ---
+       Play stays the biggest button: Auto-join moves into the chat sheet's top row
+       (placeJoinButton, same width as `narrowBar`), and the name into Settings. */
+    @media (max-width: 260px) {
+      #usernameBox { display: none !important; }
+      #mobileBar #lobbyToggle { width: 44px; }
+      .arena { padding-left: 10px; padding-right: 10px; }
+      .stage { padding-left: 10px; padding-right: 10px; }
+      #phaseBanner { white-space: normal; text-align: center; }
+      #quote { overflow-wrap: break-word; }
+      #hostStartNote { font-size: 11px; }
+      #nameCount { display: none; }
+      #tapHint span { display: none; }
+      .stage[data-idle="1"] #raceTimer { top: 3px; line-height: 12px; }
+      /* It covers what you typed here, so it needs a background to be readable. */
+      #errorNotice span { display: none; }
+      html[data-race-bar="1"] #errorNotice { background: rgb(var(--k-field)); }
+      html:not([data-room]) .sidebar-top { display: flex; }
+      .sidebar-top .auto-join { padding: 10px 4px; }
+      .sidebar-top .auto-join .ac-icon { display: none; }
+      .sidebar-top #autoJoinBtn .switch { width: 30px; height: 16px; }
+      .sidebar-top #autoJoinBtn .switch::after { width: 12px; height: 12px; }
+      .sidebar-top #autoJoinBtn .switch[data-on="1"]::after { transform: translateX(14px); }
+      .emoji-group-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    }
+    @media (max-width: 260px) and (max-height: 295px) {
+      /* Not racing, the header stays, which leaves too little for the track. */
+      html:not([data-race-bar="1"]) #leaderboard, .stage[data-idle="1"] #leaderboard { display: none; }
+    }
+    @media (max-width: 200px) {
+      header { padding-left: 8px; padding-right: 8px; }
+      #wpmStat { display: none; }
+      #mobileBar { padding-left: 8px; padding-right: 8px; gap: 6px; }
+      #mobileBar .btn { padding-left: 4px; padding-right: 4px; font-size: 14px; line-height: 1.15; }
+      #mobileBar #lobbyToggle { width: 36px; }
+      html[data-race-bar="1"] #inputWrap { --bar-actions-w: 36px; }
+      html[data-race-bar="1"] #raceBarActions { right: 5px; }
+      .race-bar-btn { width: 27px; height: 27px; }
+      #typeInput { padding-left: 8px; }
+      #startHint, #errorNotice { padding: 0 8px; }
+      /* The link is in the chat sheet too. */
+      .stage #roomInvite { display: none !important; }
+      #phaseBanner { font-size: 10px; line-height: 1.25; }
+      #quote { font-size: 15px; }
+      /* The host's "Viewers can chat" takes the title's place. */
+      .section-header h2:has(+ #chatSwitch:not([hidden])) { display: none; }
+      .emoji-group-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .roster #chatSwitch { gap: 6px; max-width: calc(100% - 12px); font-size: 11px; text-align: left; }
+      .roster #chatSwitch .switch { flex-shrink: 0; width: 30px; height: 16px; }
+      .roster #chatSwitch .switch::after { width: 12px; height: 12px; }
+      .roster #chatSwitch .switch[data-on="1"]::after { transform: translateX(14px); }
+      /* The sheet's top row: icons only. Auto-join's is red while it's on. */
+      .sidebar-top { gap: 4px; padding-right: 8px; }
+      #sheetClose { margin-left: 8px; }
+      .sidebar-top .auto-join { justify-content: center; padding: 10px 0; }
+      .sidebar-top .auto-join .ac-icon { display: block; }
+      .sidebar-top .auto-join :is(.ac-label, .switch), .sidebar-top #autoJoinBtn .switch { display: none; }
     }
 
     /* Touch devices at any width: hover transforms stick after a tap and read
@@ -3374,8 +3621,8 @@
              without a tap doesn't raise the keyboard), so the box would just
              sit there looking inert. This says what to do about it, and
              disappears the moment the box has focus. -->
-        <div id="tapHint" aria-hidden="true">Tap anywhere to type</div>
-        <div id="errorNotice">Fix errors to continue</div>
+        <div id="tapHint" aria-hidden="true">Tap&nbsp;<span>anywhere&nbsp;</span>to type</div>
+        <div id="errorNotice">Fix errors<span>&nbsp;to continue</span></div>
         <!-- Centered prompt shown in the empty box: a "get ready" line before
              the race, then a flashing nudge if the racer sits idle once it's
              live. Text is set from setStartHint. -->
@@ -3571,7 +3818,7 @@
       <button id="calClose" type="button" aria-label="Close" title="Close">✕</button>
     </div>
     <div id="calBody">
-      <div id="calWeek" class="cal-week"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+      <div id="calWeek" class="cal-week"><span>M<i>on</i></span><span>T<i>ue</i></span><span>W<i>ed</i></span><span>T<i>hu</i></span><span>F<i>ri</i></span><span>S<i>at</i></span><span>S<i>un</i></span></div>
       <div id="calGrid" class="cal-grid"></div>
     </div>
     <div class="cal-foot">
@@ -4391,6 +4638,14 @@
       return (avg) => (0.5 + (avg - (low + high) / 2) / spread).toFixed(2);
     }
 
+    // One of two wordings; the CSS shows the one that fits.
+    function calVariant(cls, text) {
+      const span = document.createElement("span");
+      span.className = cls;
+      span.textContent = text;
+      return span;
+    }
+
     function calCell(tag, label, entry, heat, name) {
       const cell = document.createElement(tag);
       cell.className = "cal-cell";
@@ -4404,7 +4659,8 @@
         const avg = dayAverage(entry);
         cell.dataset.raced = "1";
         cell.style.setProperty("--heat", heat(avg));
-        add("cal-avg", avg.toFixed(1));
+        add("cal-avg", "");
+        cell.lastChild.append(calVariant("cal-exact", avg.toFixed(1)), calVariant("cal-round", Math.round(avg)));
         add("cal-races", plural(entry.races, "race"));
         cell.title = `${name}\n${avg.toFixed(1)} WPM over ${plural(entry.races, "race")}`;
       }
@@ -4458,8 +4714,12 @@
       calGrid.dataset.mode = calMode;
       calGrid.replaceChildren(...cells);
       calWeek.style.display = yearMode ? "none" : "";
-      calTitleText.textContent = yearMode ? year : monthName(calMonth, { month: "long", year: "numeric" });
+      if (yearMode) calTitleText.textContent = year;
+      else calTitleText.replaceChildren(
+        calVariant("cal-long", monthName(calMonth, { month: "long", year: "numeric" })),
+        calVariant("cal-short", monthName(calMonth, { month: "short", year: "numeric" })));
       calTitle.disabled = yearMode;
+      calTitle.title = yearMode ? "" : "Show the whole year";
 
       const at = yearMode ? year : calMonth;
       const from = yearMode ? Math.floor(first / 12) : first;
@@ -4477,7 +4737,8 @@
         const average = document.createElement("b");
         average.textContent = `${dayAverage(total).toFixed(1)} WPM`;
         calSummary.replaceChildren(average,
-          ` average, ${plural(total.races, "race")} on ${plural(shown.length, "day")}`);
+          calVariant("cal-long", ` average, ${plural(total.races, "race")} on ${plural(shown.length, "day")}`),
+          calVariant("cal-short", `, ${plural(total.races, "race")}`));
       } else {
         calSummary.textContent = wpmDays.length
           ? `No races this ${calMode}`
@@ -4675,6 +4936,8 @@
     // a no-op while it doesn't match: a desktop browser runs the same code and
     // sees the same page it always did.
     const compactLayout = window.matchMedia("(max-width: 820px), (max-height: 520px) and (pointer: coarse)");
+    // Same width as the "Narrow windows" CSS block.
+    const narrowBar = window.matchMedia("(max-width: 260px)");
 
     // A SUBSET of the compact layout: the sheet is not just compact but SHORT,
     // so it can't stack the roster and the chat and instead splits into the two
@@ -4751,15 +5014,16 @@
     let tipHiddenAt = 0; // moving on to a neighbour shows its tooltip right away
 
     function takeTitle() {
-      if (!tipTarget || !tipTarget.title) return;
+      if (!tipTarget || !tipTarget.hasAttribute("title")) return;
       tipText = tipTarget.title;
       tipTarget.removeAttribute("title");
-      if (tooltip.matches(":popover-open")) showTooltip();
+      if (!tipText) hideTooltip(); // title cleared while hovered
+      else if (tooltip.matches(":popover-open")) showTooltip();
     }
     const titleObserver = new MutationObserver(takeTitle); // title set while hovered
 
     function showTooltip() {
-      if (!tipTarget || !tipTarget.isConnected) return;
+      if (!tipText || !tipTarget || !tipTarget.isConnected) return;
       tooltip.replaceChildren(...tipText.split("\n").map((line) => {
         const span = document.createElement("span");
         span.textContent = line;
@@ -4849,12 +5113,28 @@
       if (compactLayout.matches) {
         if (joinBtn.parentElement !== mobileBar) mobileBar.prepend(joinBtn);
         // Auto-join goes with it: inside the sheet it was hidden behind the chat button.
-        if (autoJoinBtn.parentElement !== mobileBar) lobbyToggle.before(autoJoinBtn);
+        // A very narrow bar has no room for it next to Play, so there it stays in the sheet.
+        if (narrowBar.matches) {
+          if (autoJoinBtn.parentElement === mobileBar) sheetClose.after(autoJoinBtn);
+        } else if (autoJoinBtn.parentElement !== mobileBar) lobbyToggle.before(autoJoinBtn);
       } else {
         if (autoJoinBtn.parentElement === mobileBar) sheetClose.after(autoJoinBtn);
         if (joinBtn.parentElement !== statusSlot) statusSlot.append(joinBtn); // after the banner/readout
       }
     }
+
+    // The shortest sheets (the 245px CSS tier): the chat needs every line it can get,
+    // so the host's chat switch moves to the top of the players view.
+    const tinySheet = window.matchMedia("(max-width: 820px) and (max-height: 245px), (max-height: 245px) and (pointer: coarse)");
+    function placeChatSwitch() {
+      const sw = document.getElementById("chatSwitch");
+      const home = document.querySelector(tinySheet.matches ? ".roster" : ".panel .section-header");
+      if (sw.parentElement !== home) home[tinySheet.matches ? "prepend" : "append"](sw);
+      document.getElementById("chatInput").placeholder = narrowBar.matches ? "Message" : "Send a message";
+    }
+    tinySheet.addEventListener("change", placeChatSwitch);
+    narrowBar.addEventListener("change", placeChatSwitch);
+    placeChatSwitch();
 
     function syncCompactLayout() {
       placeJoinButton();
@@ -5691,8 +5971,8 @@
     // (data-fit="short") - a centred clipped line reads as broken, a short
     // left-aligned one as an ordinary placeholder.
     const START_HINT_TEXT = {
-      ready: ["Type the text above as soon as the race starts!", "Get ready to type!"],
-      go:    ["Start typing the text above!", "Start typing!"],
+      ready: ["Type the text above as soon as the race starts!", "Get ready to type!", "Get ready!"],
+      go:    ["Start typing the text above!", "Start typing!", "Type!"],
     };
     function setStartHint(mode) {
       // Touch data-mode only on a real change, so the "go" blink replays once
@@ -5700,12 +5980,11 @@
       if (startHint.dataset.mode !== mode) startHint.dataset.mode = mode;
       const words = START_HINT_TEXT[mode];
       if (!words) { startHint.textContent = ""; startHint.dataset.fit = "full"; return; }
-      // Try the full line; measure; fall back to short if it doesn't fit.
-      startHint.dataset.fit = "full";
-      startHint.textContent = words[0];
-      if (startHint.scrollWidth > startHint.clientWidth + 1) {
-        startHint.dataset.fit = "short";
-        startHint.textContent = words[1];
+      // The first wording that fits, longest first.
+      for (const [i, text] of words.entries()) {
+        startHint.dataset.fit = i ? "short" : "full";
+        startHint.textContent = text;
+        if (startHint.scrollWidth <= startHint.clientWidth + 1) break;
       }
     }
 
@@ -6729,11 +7008,18 @@
         hostStartBtn.disabled = !connected || count === 0;
         const players =
           count === 0 ? `Nobody is in ${which} yet` :
-          state.players.size === 1 ? "Only you are here, share the link below" :
+          state.players.size === 1 ? "Only you are here, share the link" :
           count === 1 ? `1 player in ${which}` : `${count} players in ${which}`;
         hostStartNote.textContent =
           !iAmIn ? `You're watching · ${players}` : players;
         statusSlot.dataset.cta = !iAmIn ? "host" : showWpmNow ? "row" : ""; // "row": my result beside it
+      }
+
+      statusSlot.dataset.empty = state.phase === "waiting" && !iAmIn && !iStart ? "1" : "0";
+      const idle = state.phase === "waiting" || state.phase === "finished" ? "1" : "0";
+      if (stageEl.dataset.idle !== idle) {
+        stageEl.dataset.idle = idle;
+        updateQuoteWindow(); // a very short layout hides the text while idle
       }
 
       // "host": the wait for the host, which desktop shows (unlike "waiting").
@@ -6761,11 +7047,9 @@
         // on every state patch, and replacing the nodes each time would restart
         // the dot animation mid-cycle.
         //
-        // Until you've joined, though, "waiting" is the wrong message: nobody
-        // else is needed, joining is what starts the race. Only ever seen on
-        // compact layouts - on desktop the Join button stands here instead.
+        // Until you've joined there's nothing to say: the Play button speaks for itself.
         if (!iAmIn) {
-          phaseBanner.textContent = roomCode ? "Press Play to join the race" : "Press Play to start a race";
+          phaseBanner.textContent = "";
         } else if (!phaseBanner.querySelector(".dots")) {
           phaseBanner.innerHTML =
             'Waiting for racers<span class="dots"><i></i><i></i><i></i></span>';
@@ -10064,7 +10348,7 @@
         // The arena's height as it WOULD be with the header shown: subtract the
         // header back off only when it's currently hidden (and thus not counted).
         const arenaIfHeaderShown = arenaEl.clientHeight - (hidden ? shownHeaderH : 0);
-        hide = minContent > arenaIfHeaderShown + 2; // a couple px of slack
+        hide = minContent > arenaIfHeaderShown + 1; // 1px of slack for rounding
       }
 
       const next = hide ? "1" : "0";
