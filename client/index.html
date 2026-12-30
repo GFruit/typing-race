@@ -2341,9 +2341,6 @@
         position: fixed; top: calc(54px + var(--kb-pan)); left: 10px; right: 10px;
         width: auto; max-height: calc(100dvh - var(--kb-inset) - 132px);
       }
-      /* Over a wall image the header's blur makes these relative to the header,
-         which has already moved. */
-      html[data-wall="1"] :is(#emojiPicker, #settingsPanel) { top: 54px; }
       /* overflow-x hidden clips any last-column glyph that spills a pixel past
          the grid so it can never raise a horizontal scrollbar. Safe here where
          the hover-pop (which needs the room) is already off - see below. */
@@ -2643,7 +2640,6 @@
     @media (max-width: 820px) and (max-height: 245px),
            (max-height: 245px) and (pointer: coarse) {
       #emojiPicker, #settingsPanel { top: calc(6px + var(--kb-pan)); bottom: calc(var(--kb-inset, 0px) - var(--kb-pan) + 6px); }
-      html[data-wall="1"] :is(#emojiPicker, #settingsPanel) { top: 6px; }
       /* The chat view is just the messages and the input. The host's "Viewers can chat"
          is in the players view (placeChatSwitch), which scrolls as a whole. */
       .panel { padding: 6px 0 calc(8px + env(safe-area-inset-bottom)) 12px; }
@@ -3076,6 +3072,15 @@
        thin enough to keep its blur. */
     @media (max-width: 820px), (max-height: 520px) and (pointer: coarse) {
       html[data-wall="1"] .sidebar { backdrop-filter: none; -webkit-backdrop-filter: none; }
+      /* The header's blur sits on its own layer here. On the header itself it would
+         make the fixed Settings and avatar panels inside it be sized by the header
+         instead of the window, squashing them to nothing. */
+      html[data-wall="1"] header { backdrop-filter: none; -webkit-backdrop-filter: none; }
+      html[data-wall="1"] header::after {
+        content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+        backdrop-filter: blur(calc(var(--chrome-frost, 0) * 20px)) saturate(calc(1 + var(--chrome-frost, 0) * .3));
+        -webkit-backdrop-filter: blur(calc(var(--chrome-frost, 0) * 20px)) saturate(calc(1 + var(--chrome-frost, 0) * .3));
+      }
     }
 
     /* --- Header: race background on the left, sidebar column on the right ----

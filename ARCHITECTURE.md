@@ -4274,3 +4274,5 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   text. `#quoteClip` now cuts it off, replacing `#quoteTopMask`, which painted over it. Client-only.
 - 2026-12-30: The race tracks keep a faint grey bar when the panel is see-through, instead of disappearing
   completely. The shared track still only fills with your own progress (user preference). Client-only.
+- 2026-12-30: Fixed: with a background image, Settings and the avatar picker were squashed to 2px in short
+  windows (560px or less). On compact layouts the header's blur is now on `header::after`. Client-only.
