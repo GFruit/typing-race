@@ -186,10 +186,10 @@
     @keyframes wpmFlashUp   { 0%,100% { color: var(--wpm-rest); } 28% { color: #7fc98f; } }
     @keyframes wpmFlashDown { 0%,100% { color: var(--wpm-rest); } 28% { color: #f28b82; } }
     @keyframes wpmDeltaFloat {
-      0%   { opacity: 0; transform: translateY(5px)  scale(.9); }
-      16%  { opacity: 1; transform: translateY(-2px) scale(1); }
-      68%  { opacity: 1; transform: translateY(-2px) scale(1); }
-      100% { opacity: 0; transform: translateY(-13px) scale(.95); }
+      0%   { opacity: 0; transform: translateY(calc(5px * var(--drift, 1)))  scale(.9); }
+      16%  { opacity: 1; transform: translateY(calc(-2px * var(--drift, 1))) scale(1); }
+      68%  { opacity: 1; transform: translateY(calc(-2px * var(--drift, 1))) scale(1); }
+      100% { opacity: 0; transform: translateY(calc(-13px * var(--drift, 1))) scale(.95); }
     }
 
     /* The calendar behind the chip: a month of days, or a year of months. A
@@ -1523,6 +1523,8 @@
     #statusSlot .btn:focus-visible { outline-offset: 2px; }
     #statusSlot:has(> #joinBtn) { gap: 8px; }
     #statusSlot[data-cta="row"]:has(> #joinBtn) { flex-direction: row; gap: 28px; }
+    /* So the button beside it doesn't shift with the caption's length. */
+    #statusSlot[data-cta="row"] > #joinBtn, #statusSlot[data-cta="row"]:has(> #joinBtn) > #bigReadout { min-width: 150px; }
     /* The button replaces the idle line: "waiting" told newcomers to sit and
        wait, when one person joining is all it takes to start a race. */
     #statusSlot:has(> #joinBtn) #phaseBanner[data-phase="waiting"] { display: none !important; }
@@ -2015,6 +2017,8 @@
          gear all still clear each other: smaller, caption under the number. */
       #wpmStat { flex-direction: column; margin-right: 2px; padding: 3px 7px; gap: 1px; }
       #wpmStatValue { font-size: 17px; }
+      /* The chip nearly touches the top of the screen: the +/- badge goes below it, drifting down. */
+      #wpmStatDelta { top: calc(100% + 1px); right: auto; left: 50%; translate: -50% 0; --drift: -1; }
       #wpmStatCap { flex-direction: row; gap: 3px; letter-spacing: 0; }
       #emojiBtn { font-size: 22px; padding: 5px 6px; }
       #settingsBtn { font-size: 19px; padding: 5px 6px; }
@@ -2045,12 +2049,18 @@
       .layout { position: relative; }
 
       .arena { padding: 10px 14px 0; }
+      /* The spare height is split so that the middle of the TEXT sits slightly above
+         the middle of the screen. Racers joining make the panel grow upward, so the text
+         stays put. --text-below: from the middle of the text to the panel's end
+         (updateTextAnchor). The space below gives way first when height is short. */
+      .arena::before { content: ""; flex: 1 1 0; }
+      .arena::after { content: ""; flex: 0 1000000 max(0px, 54% - var(--text-below, 60px)); }
       /* The status readout and the tracks both give up height here so the
          quote and the input keep as much of a short screen as possible. The
          numbers are tuned against the tightest real case - a 390x844 phone,
          five racers on "All tracks", keyboard up, which leaves the arena about
          400px - so that two full lines of quote still fit. */
-      #statusSlot { min-height: 52px; margin-bottom: 6px; }
+      #statusSlot { min-height: 60px; margin-bottom: 6px; } /* 60px: #bigReadout's height */
       #statusSlot[data-empty="1"] { display: none; } /* Play is in the bottom bar */
       #bigReadout .readout-number { font-size: 30px; }
       /* Measured, not guessed: with five racers and the keyboard up the arena
@@ -2630,6 +2640,7 @@
       #bigReadout[data-mode="wpm"] .readout-number:not([data-rank])::after {
         content: "WPM"; display: inline; margin: 0 0 0 4px; font-size: 11px; letter-spacing: 0; opacity: .65;
       }
+      #bigReadout[data-mode="next"] .readout-number::before { content: "Next race in "; font-size: 12px; opacity: .65; }
       #statusSlot[data-cta="row"] #hostStartBtn { padding: 9px 14px; }
       #phaseBanner .dots { display: none; }
       /* Racers only show on the text during a race. */
@@ -2662,6 +2673,7 @@
       #hostStartBtn, #statusSlot[data-cta] #hostStartBtn { padding: 5px 14px; font-size: 14px; }
       #roomInvite .btn-start { padding: 4px 10px; }
       html:not([data-race-bar="1"]) .arena { padding-top: 0; }
+      .arena::before, .arena::after { content: none; } /* the panel fills the height */
       html:not([data-race-bar="1"]) #bigReadout .readout-number { font-size: 20px; }
       #raceTimer { top: 0; left: 0; }
     }
@@ -5830,6 +5842,20 @@
       const shift = line <= 0 ? "" : `translateY(${-line * lineH}px)`;
       quoteScroll.style.transform = shift;
       ghostScroll.style.transform = shift;
+      if (compactLayout.matches) updateTextAnchor(padY);
+    }
+
+    // Where the text sits in the panel, for the compact layout's vertical placement
+    // (.arena::after). With the text hidden, the panel's own middle counts.
+    function updateTextAnchor(padY) {
+      const stage = stageEl.getBoundingClientRect();
+      const text = quoteWrap.getBoundingClientRect();
+      const below = text.height
+        ? stage.bottom - text.bottom + (text.height - padY) / 2
+        : stage.height / 2;
+      const margin = parseFloat(getComputedStyle(stageEl).marginBottom) || 0;
+      const value = Math.round(below + margin) + "px";
+      if (arenaEl.style.getPropertyValue("--text-below") !== value) arenaEl.style.setProperty("--text-below", value);
     }
 
     // The window's top line while I'm the one typing: anchored on the START of my
@@ -6955,7 +6981,6 @@
       // button stays red ("idle") instead of grey ("beside").
       joinBtn.dataset.state = iStart && !iAmIn && racerTotal > 0 ? "beside" : (iAmRacing || (iStart && iAmIn)) ? "racing" : "idle";
       createRoomBtn.hidden = iAmIn;
-      statusSlot.dataset.cta = (state.phase === "countdown" && !iAmRacing) ? "row" : "";
       // Nothing about my status goes in the header: the button above says it
       // (Play! / Spectate / ...), my name is in the identity box,
       // the racer count is in the sidebar, and connection
@@ -6968,6 +6993,13 @@
       // results, and their wpm is frozen at their final value).
       const showWpmNow =
         (state.phase === "racing" || state.phase === "finished") && iAmRacing && showWpm;
+
+      // Everyone without a WPM in that spot (watching, or the setting is off) gets the
+      // time left there, then the time to the next race. The spot is never empty, so
+      // the tracks and the text below don't move between phases.
+      const showClockNow = !showWpmNow &&
+        (state.phase === "racing" || (state.phase === "finished" && !awaitingHost));
+      statusSlot.dataset.cta = !iAmRacing && (state.phase === "countdown" || showClockNow) ? "row" : "";
 
       // Countdown cues: a tick at 3, 2 and 1, then a higher "go" the instant
       // typing opens. Only for someone actually in the race - "go" means "start
@@ -7044,9 +7076,7 @@
           phaseBanner.innerHTML = '<span class="dots"><i></i><i></i><i></i></span>';
           phaseBanner.prepend(text);
         }
-      } else if (state.phase === "finished") {
-        phaseBanner.textContent = `Next race in ${state.countdown}…`;
-      } else if (state.phase !== "racing" && state.phase !== "countdown") {
+      } else if (state.phase === "waiting") {
         // Only rebuild when it isn't already the waiting banner: render() runs
         // on every state patch, and replacing the nodes each time would restart
         // the dot animation mid-cycle.
@@ -7060,15 +7090,18 @@
         }
       }
       phaseBanner.style.display =
-        (state.phase === "racing" || showWpmNow || showCountdownNow || iStart) ? "none" : "inline-block";
+        (showClockNow || showWpmNow || showCountdownNow || iStart) ? "none" : "inline-block";
 
-      // Big readout. The countdown wins while it's running; otherwise it's the
-      // WPM. Both captions stay laid out either way (only their opacity is
+      // Big readout: the countdown, then my WPM or the clock. Both captions stay laid out either way (only their opacity is
       // toggled), so the number itself never shifts - see #bigReadout.
-      bigReadout.dataset.visible = (showCountdownNow || showWpmNow) ? "1" : "0";
-      bigReadout.dataset.mode = showCountdownNow ? "countdown" : "wpm";
-      readoutTop.dataset.on = showCountdownNow ? "1" : "0";
-      const standing = standingText(state, me);
+      bigReadout.dataset.visible = (showCountdownNow || showWpmNow || showClockNow) ? "1" : "0";
+      bigReadout.dataset.mode = showCountdownNow ? "countdown" :
+        !showClockNow ? "wpm" : state.phase === "racing" ? "clock" : "next";
+      readoutTop.dataset.on = showCountdownNow || showClockNow ? "1" : "0";
+      // Left alone while my WPM shows, so the old caption fades out unchanged.
+      if (showCountdownNow) readoutTop.textContent = "Race starts in";
+      else if (showClockNow) readoutTop.textContent = state.phase === "racing" ? "Time left" : "Next race in";
+      const standing = showWpmNow ? standingText(state, me) : "";
       readoutBottom.textContent = !standing ? "WPM" :
         iStart && compactLayout.matches ? standing.split(",")[0] : // little room beside "Start next race"
         standing;
@@ -7089,6 +7122,8 @@
       } else if (showWpmNow) {
         const live = bigLive && bigLive.get(room.sessionId);
         readoutNumber.textContent = live ? live.wpm : me ? me.wpm : 0;
+      } else if (showClockNow) {
+        readoutNumber.textContent = state.phase === "racing" ? formatTime(state.countdown) : state.countdown;
       }
 
       // Clear the input box + committed words whenever a new quote was
@@ -7130,11 +7165,10 @@
       }
 
       // Subtle timing text, top-left of the panel. During the race it's the
-      // countdown to the timeout; on the results screen - when the big WPM
-      // readout is holding the center - the "Next race in…" countdown lives
-      // here instead of overwriting the WPM. Otherwise the banner already
-      // carries "Next race in…", so the corner stays hidden.
-      if (state.phase === "racing") {
+      // countdown to the timeout, on the results screen the one to the next
+      // race. Only while my WPM holds the center: otherwise that's in the big
+      // readout.
+      if (state.phase === "racing" && showWpmNow) {
         raceTimer.dataset.visible = "1";
         raceTimer.textContent = formatTime(state.countdown);
       } else if (state.phase === "finished" && showWpmNow && !iStart) {
@@ -10354,7 +10388,14 @@
         let floor = parseFloat(getComputedStyle(quoteWrap).minHeight);
         if (!Number.isFinite(floor)) floor = 2 * line + ghost;
         const stretch = Math.max(0, quoteWrap.offsetHeight - floor);
-        const minContent = arenaEl.scrollHeight - stretch;
+        // scrollHeight is never less than the arena's own height, so take off the empty
+        // space around the panel. Otherwise a hidden header would never come back.
+        const arenaBox = arenaEl.getBoundingClientRect(), stageBox = stageEl.getBoundingClientRect();
+        const arenaCs = getComputedStyle(arenaEl), stageCs = getComputedStyle(stageEl);
+        const spare =
+          Math.max(0, stageBox.top - arenaBox.top - parseFloat(arenaCs.paddingTop) - parseFloat(stageCs.marginTop)) +
+          Math.max(0, arenaBox.bottom - stageBox.bottom - parseFloat(arenaCs.paddingBottom) - parseFloat(stageCs.marginBottom));
+        const minContent = arenaEl.scrollHeight - stretch - spare;
         // The arena's height as it WOULD be with the header shown: subtract the
         // header back off only when it's currently hidden (and thus not counted).
         const arenaIfHeaderShown = arenaEl.clientHeight - (hidden ? shownHeaderH : 0);

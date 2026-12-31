@@ -4276,3 +4276,13 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   completely. The shared track still only fills with your own progress (user preference). Client-only.
 - 2026-12-30: Fixed: with a background image, Settings and the avatar picker were squashed to 2px in short
   windows (560px or less). On compact layouts the header's blur is now on `header::after`. Client-only.
+- 2026-12-31: On compact layouts the typing panel no longer sticks to the header: the middle of the text sits
+  slightly above the middle of the screen, and stays there when racers join (the panel grows upward). With
+  little height the panel starts at the top, as before. Client-only.
+- 2026-12-31: Fixed: on compact layouts, once the header was hidden for a race it stayed hidden until the race
+  was over, even when there was room for it again. Client-only.
+- 2026-12-31: The spot of the countdown is never empty during a race: if you're watching (or have the large WPM
+  display off) it shows the time left, then the time to the next race, so the tracks no longer jump when a race
+  starts. The corner clock is only there while your WPM takes that spot. Client-only.
+- 2026-12-31: On compact layouts the +/- badge of the WPM chip shows below the chip, since it was cut off at the
+  top of the screen. Client-only.
