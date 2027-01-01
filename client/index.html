@@ -6774,6 +6774,7 @@
 
     // --- Render ---------------------------------------------------------------
     function render(state) {
+      if (!state || !state.players) return; // just joined, nothing received yet
       renderChat(state);
 
       const racing = [], rosterRacers = [], spectators = [], leaderboardEntries = [];
