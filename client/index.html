@@ -987,12 +987,6 @@
       color: var(--c-ok); font-variant-numeric: tabular-nums;
       transition: color .18s ease;
     }
-    /* With my placement in the caption below, "WPM" moves beside the number. It takes
-       no width of its own, so the number stays centered. */
-    #bigReadout[data-standing="1"] .readout-number::after {
-      content: "WPM"; display: inline-block; width: 40px; margin: 0 -48px 0 8px; text-align: left;
-      font-size: 14px; letter-spacing: .06em; opacity: .65;
-    }
     /* Places (placeBadge): a key in gold, silver or bronze for the top three, a
        quiet tile for the rest. Sized in em, and it never makes its row taller. */
     .place {
@@ -1570,11 +1564,6 @@
     @media (max-width: 1100px) {
       #statusSlot[data-cta="row"] > #joinBtn[data-state="idle"] { left: calc(50% + 80px); min-width: 120px; padding: 12px 11px; font-size: 14px; }
     }
-    /* So "Start race" doesn't shift with the length of the line under my WPM. */
-    #statusSlot[data-cta="row"]:has(> #hostStart:not([hidden])) > #bigReadout { min-width: 150px; }
-    @media (min-width: 821px) { /* room for my place, left of the number */
-      #statusSlot[data-cta="row"]:has(> #hostStart:not([hidden])) > #bigReadout:has(#myPlace:not(:empty)) { margin-left: 64px; }
-    }
     /* The button replaces the idle line: "waiting" told newcomers to sit and
        wait, when one person joining is all it takes to start a race. */
     #statusSlot:has(> #joinBtn) #phaseBanner[data-phase="waiting"] { display: none !important; }
@@ -1583,17 +1572,22 @@
       min-width: 0; padding: 6px 12px; border-radius: 8px; font-size: 12px;
     }
     #watchBtn[hidden] { display: none; }
-    /* Vertically it stays where the slot would put it. Further right when there's
-       text beside or a long line under the number. */
+    /* Vertically it stays where the slot would put it. */
     #statusSlot .btn[data-state="again"] { position: absolute; left: calc(50% + 110px); min-width: 150px; }
-    #statusSlot:has(> #bigReadout[data-standing="1"]) .btn[data-state="again"] { left: calc(50% + 185px); }
-    /* My place mirrors the button, with the number alone in the middle. */
-    #statusSlot:has(> .btn[data-state="again"]) #myPlace { right: calc(50% + 110px); transform: none; }
-    @media (max-width: 1000px) {
+    /* My place mirrors that button (or the host's "Start race"), already before it
+       shows, so it never moves. Very short screens keep it right beside the number. */
+    @media (min-height: 296px) {
+      #myPlace { right: calc(50% + 110px); transform: none; }
+    }
+    @media (min-height: 296px) and (max-width: 1150px) {
+      #myPlace { right: calc(50% + 62px); }
+    }
+    @media (min-height: 296px) and (max-width: 400px) {
+      #myPlace { right: calc(50% + 46px); }
+    }
+    @media (max-width: 1150px) {
       /* Lower, clear of "Spectate". */
       #statusSlot .btn[data-state="again"] { left: calc(50% + 62px); min-width: 0; padding: 9px 14px; font-size: 15px; transform: translateY(12px); }
-      #statusSlot:has(> #bigReadout[data-standing="1"]) .btn[data-state="again"] { left: calc(50% + 100px); }
-      #statusSlot:has(> .btn[data-state="again"]) #myPlace { right: calc(50% + 62px); }
     }
 
     /* The sidebar's top row: the room link, plus whichever icon buttons the sheet
@@ -1645,12 +1639,26 @@
     #hostStartBtn { min-width: 170px; padding: 11px 20px; }
     .btn-start:disabled { opacity: .5; cursor: default; }
     .btn-start:focus-visible { outline: 2px solid var(--c-info); outline-offset: 2px; }
-    #statusSlot[data-cta="row"]:has(> #hostStart:not([hidden])) { flex-direction: row; gap: 28px; }
-    @media (max-width: 820px), (max-height: 520px) and (pointer: coarse) {
-      #statusSlot[data-cta="row"]:has(> #hostStart:not([hidden])) { gap: 18px; }
-      #statusSlot[data-cta="row"] #hostStartBtn { min-width: 0; padding: 11px 16px; }
-      /* Next to the button it does need its width. */
-      #statusSlot[data-cta="row"] #bigReadout[data-standing="1"] .readout-number::after { width: auto; margin: 0 0 0 5px; font-size: 12px; }
+    /* Beside my result it goes where the lobby has "Next race", so the WPM stays in the
+       middle when the race ends. */
+    @media (min-height: 296px) {
+      #statusSlot[data-cta="row"] > #hostStart:not([hidden]) { position: absolute; left: calc(50% + 110px); }
+    }
+    @media (min-height: 296px) and (max-width: 1150px) {
+      #statusSlot[data-cta="row"] > #hostStart:not([hidden]) { left: calc(50% + 62px); transform: translateY(12px); }
+      #statusSlot[data-cta="row"] #hostStartBtn { min-width: 0; padding: 9px 14px; font-size: 15px; }
+    }
+    @media (min-height: 296px) and (max-width: 820px), (min-height: 296px) and (max-height: 520px) and (pointer: coarse) {
+      #statusSlot[data-cta="row"] > #hostStart:not([hidden]) { transform: none; } /* no "Spectate" in the corner */
+    }
+    @media (min-height: 296px) and (max-width: 400px) {
+      #statusSlot[data-cta="row"] > #hostStart:not([hidden]) { left: calc(50% + 46px); }
+      #statusSlot[data-cta="row"] #hostStartBtn { padding: 9px 10px; font-size: 14px; }
+    }
+    /* Too short for that: one row (see "Short arenas"). */
+    @media (max-height: 295px) {
+      #statusSlot[data-cta="row"]:has(> #hostStart:not([hidden])) { flex-direction: row; gap: 18px; }
+      #statusSlot[data-cta="row"]:has(> #hostStart:not([hidden])) > #bigReadout { min-width: 150px; }
     }
     /* The host isn't in the race: "Join race" stands beside Start. */
     #statusSlot[data-cta="host"] { flex-flow: row wrap; align-content: center; gap: 10px 14px; }
@@ -6765,19 +6773,6 @@
       if (place === 1) myPlaceEl.insertAdjacentHTML("beforeend", CROWN_SVG);
     }
 
-    // "64th of 112, faster than 48 players", once a grouped race is over.
-    function standingText(state, me) {
-      if (!state.grouped || state.phase !== "finished" || !me || !me.place) return "";
-      let last = 0, slower = 0;
-      state.players.forEach((p) => {
-        last = Math.max(last, p.place);
-        if (p.place > me.place) slower++;
-      });
-      const text = `${ordinal(me.place)} of ${last}`;
-      // Left out near the bottom, where it would only sting.
-      return slower > 1 && slower >= last * 0.1 ? `${text}, faster than ${slower} players` : text;
-    }
-
     // --- My results -------------------------------------------------------------
     // In the lobby my results stay up until I press something: "Next race" or
     // "Spectate". The room itself moves on after a few seconds, so from then on the
@@ -6811,10 +6806,6 @@
       }
       if (status !== "watching") heldResults = null; // I'm in again
     }
-
-    // Same width as the CSS that moves "Next race" closer to my WPM.
-    const narrowPanel = window.matchMedia("(max-width: 1000px)");
-    narrowPanel.addEventListener("change", () => { if (room) render(room.state); });
 
     watchBtn.onclick = () => {
       if (!room) return;
@@ -7187,11 +7178,6 @@
       // Left alone while my WPM shows, so the old caption fades out unchanged.
       if (showCountdownNow) readoutTop.textContent = "Race starts in";
       else if (showClockNow) readoutTop.textContent = state.phase === "racing" ? "Time left" : "Next race in";
-      const standing = showWpmNow ? standingText(state, me) : "";
-      readoutBottom.textContent = !standing ? "WPM" :
-        (iStart && compactLayout.matches) || (iAmDone && narrowPanel.matches) ? standing.split(",")[0] : // little room beside the button
-        standing;
-      bigReadout.dataset.standing = standing ? "1" : "0";
       // Shown once rivals are picked: before that everyone is level and ranks are noise.
       // Once I'm done, showMyPlace takes over.
       const myRank = state.phase === "racing" && showWpmNow && rivals.length > 0 &&
@@ -10306,12 +10292,8 @@
       }
       createRoomBtn.disabled = false; // also for coming back with the back button
     };
-    document.getElementById("leaveRoomBtn").onclick = () => ask({
-      title: "Leave this room?",
-      text: "You'll go to the public lobby. To come back, you need the room link.",
-      ok: "Leave",
-      onOk: () => location.assign("/"),
-    });
+    // No question first: the back button returns to the room.
+    document.getElementById("leaveRoomBtn").onclick = () => location.assign("/");
 
     const roomLink = `${location.origin}/r/${roomCode}`;
     document.getElementById("roomInviteLink").textContent = roomLink.replace(/^https?:\/\//, "");

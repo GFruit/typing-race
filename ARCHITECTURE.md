@@ -4321,3 +4321,10 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   race" instead of WPM, left out if there's no room) and the typing box, switched off, saying you're in the next race. Client-only.
 - 2027-01-01: Fixed: results (and the score for the daily average) could get lost if someone pressed "Next race" in the
   same instant the race ended.
+- 2027-01-01: "Leave room" no longer asks first (user preference): the browser's back button returns to the room. Client-only.
+- 2027-01-01: Removed "1st of 125, faster than 124 players" under your WPM on the results (user preference): the place key beside
+  it and the sidebar's racer count already say it. Client-only.
+- 2027-01-01: Fixed: the host's WPM no longer moves left when a private room's race ends. It stays centered, with "Start race"
+  on the right and the place key on the left, as in the lobby (not on screens under 296px high). Client-only.
+- 2027-01-01: Your place key left of the WPM is at its final spot from the moment you finish, instead of moving left when the
+  race ends (not on screens under 296px high). Client-only.
