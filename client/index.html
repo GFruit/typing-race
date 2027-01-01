@@ -5938,7 +5938,7 @@
       typeInput.focus();
     });
 
-    const client = new Colyseus.Client(ENDPOINT);
+    // While reconnecting this is still the old room, so everything stays on screen.
     let room = null;
     let connected = false;
 
@@ -6272,9 +6272,8 @@
 
     chatForm.addEventListener("submit", (e) => {
       e.preventDefault();
-      if (!room) return;
       const text = chatInput.value.trim();
-      if (!text) return;
+      if (!text || !connected) return; // it stays in the box until we're back
       room.send("sendChat", { text });
       chatInput.value = "";
       // Touch only: submitting a form drops the soft keyboard, and once it's
@@ -6432,23 +6431,27 @@
     // its token, mark us connected, and start rendering its state. Reassigns the
     // outer `room` variable, which the rest of this file reads.
     function attachRoom(newRoom) {
+      // Back in the same session: what I typed in the meantime still counts.
+      const resumed = !!room && room.sessionId === newRoom.sessionId;
       room = newRoom;
       sessionStorage.setItem(RECONNECT_TOKEN_KEY, room.reconnectionToken);
       connected = true;
+      connectedAt = Date.now();
+      pingsUnanswered = 0;
       joinBtn.disabled = false;
-      sendAutoJoin();
+      sendAutoJoin(); // it may have been switched while we were offline
 
       // A restarted server counts quoteIds from the start again, so the new
       // room's could match the old one's and skip render()'s "new race" reset,
       // leaving old text typed in. Clearing these makes that reset run on the
-      // first render, which re-derives `committed` from the server's progress (so
-      // a reconnect mid-race still resumes correctly).
-      lastQuoteId = null;
-      committed = "";
-      typeInput.value = "";
-      lastResults = heldResults = null;
-      // No typing until the first render: the new room has no quote before that.
-      raceInputLive = raceInputWarmup = false;
+      // first render, which re-derives `committed` from the server's progress.
+      if (!resumed) {
+        lastQuoteId = null;
+        committed = "";
+        typeInput.value = "";
+        lastResults = heldResults = null;
+        raceInputLive = raceInputWarmup = false;
+      }
 
       // Re-push the admin's "Disable AFK kick" preference (see adminAfkDisabled).
       // A no-op for everyone who isn't an admin.
@@ -6467,117 +6470,134 @@
         setAdminResult(payload && payload.message ? payload.message : "", payload && payload.ok ? "ok" : "err");
       });
 
-      // The SDK runs its OWN automatic reconnection (@colyseus/sdk's
-      // Room.reconnection: 15 retries on exponential backoff), and during it
-      // `onLeave` does NOT fire - which is why the old header label sat there
-      // claiming "Connected" for up to ~55s after the socket had actually died.
-      // These two signals are that window's start and end, so we can say
-      // what's really happening while it runs.
-      room.onDrop(() => {
-        connected = false;
-        joinBtn.disabled = true;
-        setTrouble("reconnecting");
-      });
-
-      room.onReconnect(() => {
-        connected = true;
-        joinBtn.disabled = false;
-        sendAutoJoin(); // it may have been switched while we were offline
-        setTrouble(null);
-      });
-
       room.onMessage("removed", ({ ban }) => showRemoved(ban));
 
       room.onMessage("idle", () => showToast("You stopped typing, so you're out of this race.", 6000));
 
-      room.onLeave(() => {
-        connected = false;
-        joinBtn.disabled = true;
-        if (removed) return;
-        // The SDK gave up its own reconnect (the server-side session is gone),
-        // but we DON'T dead-end the user on a "reload to rejoin": recover
-        // automatically with a fresh join so the site becomes usable again on
-        // its own. If even the fresh join fails, connect() keeps trying.
-        setTrouble("reconnecting");
-        recoverConnection();
-      });
+      room.onLeave(lostConnection);
+
+      render(room.state);
+      if (resumed && raceInputLive && (committed || typeInput.value)) sendProgress();
     }
 
-    const RETRY_FIRST_MS = 2000, RETRY_MAX_MS = 15000;
+    function lostConnection() {
+      connected = false;
+      joinBtn.disabled = true;
+      if (removed) return;
+      setTrouble("reconnecting");
+      // Lost again right away: wait a little, so this can't turn into a tight loop.
+      if (Date.now() - connectedAt < 5000) return retryLater();
+      retryDelay = RETRY_FIRST_MS;
+      recoverConnection();
+    }
+
+    const RETRY_FIRST_MS = 250, RETRY_MAX_MS = 5000;
     let retryDelay = RETRY_FIRST_MS;
     let retryTimer = 0;
+    let connectedAt = 0;
+    function retryLater() {
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(recoverConnection, retryDelay); // does nothing if we're back by then
+      retryDelay = Math.min(retryDelay * 2, RETRY_MAX_MS);
+    }
+
+    // One attempt to get into a room, with a time limit. The SDK has none, and on a bad
+    // network an attempt can hang forever. Short at first, as a hanging one rarely
+    // recovers; longer each time, for slow connections.
+    const ATTEMPT_FIRST_MS = 3000, ATTEMPT_MAX_MS = 15000;
+    let attemptMs = ATTEMPT_FIRST_MS;
+    async function attempt(join) {
+      const client = new Colyseus.Client(ENDPOINT); // its own, so giving up can't affect a later attempt
+      const createRoom = client.createRoom.bind(client);
+      let newRoom = null, over = false, timer = 0;
+      client.createRoom = (...args) => {
+        if (over) throw new Error("given up");
+        newRoom = createRoom(...args);
+        // The SDK would otherwise reconnect by itself, without a time limit either.
+        newRoom.reconnection.enabled = false;
+        return newRoom;
+      };
+      const joined = async () => {
+        const r = await join(client);
+        // Nothing can be shown before the first state.
+        await new Promise((resolve, reject) => {
+          r.onStateChange.once(resolve);
+          r.onLeave.once(() => reject(new Error("closed")));
+        });
+        return r;
+      };
+      try {
+        return await Promise.race([
+          joined(),
+          new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timed out")), attemptMs); }),
+        ]);
+      } catch (e) {
+        over = true;
+        if (newRoom) dropRoom(newRoom);
+        throw e;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    function dropRoom(old) {
+      try { old.removeAllListeners(); old.connection.close(); } catch (e) {}
+    }
 
     async function connect() {
       const opts = { name: myName, clientId: myClientId, emoji: myEmoji || undefined, autoRace: autoJoin };
       try {
         const savedToken = sessionStorage.getItem(RECONNECT_TOKEN_KEY);
-        let initialRoom = null;
+        let newRoom = null;
 
         // First try to resume the EXACT same session - same sessionId,
         // status/progress/racing-status all intact. Only possible while the
         // server still holds our session, i.e. within its reconnection grace
-        // window (see RECONNECTION_GRACE_SECONDS in RaceRoom.ts): a brief blip
-        // or a quick refresh. This is the ideal path when it's available.
+        // window (see RECONNECTION_GRACE_SECONDS in RaceRoom.ts). It also works
+        // if the server hasn't noticed yet that the old connection is gone.
         if (savedToken) {
           try {
-            initialRoom = await client.reconnect(savedToken);
+            newRoom = await attempt((client) => client.reconnect(savedToken));
           } catch (e) {
-            initialRoom = null; // grace elapsed, or a stale leftover token
+            // Only if the server says the session is gone. After a network error
+            // it may still be there, so that's tried again.
+            const { MATCHMAKE_INVALID_ROOM_ID, MATCHMAKE_EXPIRED } = Colyseus.ErrorCode;
+            if (e.code !== MATCHMAKE_INVALID_ROOM_ID && e.code !== MATCHMAKE_EXPIRED) throw e;
+            sessionStorage.removeItem(RECONNECT_TOKEN_KEY);
           }
         }
 
         // Otherwise join as a fresh session. There's only one lobby, and one room
         // per code (see RaceRoom.ts), so this always lands back in the same place.
-        if (!initialRoom) {
-          initialRoom = roomCode
-            ? await client.joinOrCreate("private_room", {
+        if (!newRoom) {
+          newRoom = await attempt((client) => roomCode
+            ? client.joinOrCreate("private_room", {
                 ...opts, code: roomCode, browserId: myBrowserId, hostKey: localStorage.getItem(HOST_KEY_PREFIX + roomCode) || undefined,
               })
-            : await client.joinOrCreate("race_room", opts);
+            : client.joinOrCreate("race_room", opts));
         }
 
-        attachRoom(initialRoom);
-        retryDelay = RETRY_FIRST_MS;
+        attachRoom(newRoom);
+        attemptMs = ATTEMPT_FIRST_MS;
         setTrouble(null);
       } catch (e) {
         if (e.code === BANNED_CODE) { showRemoved(true); return; }
         setTrouble("failed");
         console.error(e);
-        clearTimeout(retryTimer);
-        retryTimer = setTimeout(recoverConnection, retryDelay); // does nothing if we're back by then
-        retryDelay = Math.min(retryDelay * 1.5, RETRY_MAX_MS);
+        attemptMs = Math.min(attemptMs * 2, ATTEMPT_MAX_MS);
+        retryLater();
       }
     }
 
-    // Self-heal a lost connection back into a WORKING room, instead of leaving
-    // the page dead-ended: buttons disabled and every action pointed at a room
-    // object whose socket is gone (the old behavior, which only a manual reload
-    // fixed). These call it, besides connect()'s own retries:
-    //   1. onLeave, when the SDK's automatic reconnection has exhausted itself
-    //      against a session the server already cleaned up (the token is dead,
-    //      so there's nothing left to resume - a fresh join is the only way
-    //      back).
-    //   2. Refocusing a tab that dropped while backgrounded (visibilitychange
-    //      below). A frozen tab can be gone for minutes - long past any
-    //      server-side reconnect grace - so the SDK's retries are hopeless by
-    //      the time you look at it again; re-joining on focus is what actually
-    //      brings it back.
-    //   3. The browser noticing it's online again.
-    // connect() itself tries the reconnect token first (resuming the same seat
-    // if the blip was brief enough that the server still holds it) before
-    // falling back to a fresh join, so a quick recoverable drop still keeps
-    // your identity where possible.
+    // Gets us back into a working room, by itself. Besides the retries above, it's
+    // called when the connection closes or stops answering, when the tab is looked at
+    // again (a background tab can be frozen for minutes), and when the browser is back
+    // online. connect() resumes the same session if it still can.
     let recovering = false;
     async function recoverConnection() {
       if (connected || recovering || removed) return;
       recovering = true;
-      // Tear down the dead room first: its own SDK auto-reconnect and state
-      // listeners could otherwise resurrect alongside the new connection and
-      // render against it. The socket's already gone, so this is just cleanup.
-      if (room) {
-        try { room.removeAllListeners(); room.leave(false); } catch (e) {}
-        room = null;
-      }
+      if (room) dropRoom(room); // it must not come back beside the new one
       try {
         await connect();
       } finally {
@@ -6612,34 +6632,23 @@
       navigator.sendBeacon(`${ENDPOINT}/leave?${params.toString()}`);
     });
 
-    // Recover on tab refocus. A backgrounded tab can be FROZEN by the browser
-    // (Chrome suspends idle background tabs), which stalls even its ping replies
-    // and gets it dropped server-side; the SDK's auto-reconnect is then stuck
-    // retrying a session whose grace window expired long ago, so the tab just
-    // sits on "reconnecting" forever with dead buttons until you reload. When
-    // the tab becomes visible again, if we're not connected, actively re-join
-    // instead of waiting on those doomed retries. `recoverConnection` no-ops if
-    // we're already connected (a brief hide that never dropped).
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible" && !connected) recoverConnection();
     });
     window.addEventListener("online", recoverConnection);
 
-    // Application-level keepalive. A lone, idle client generates no traffic of
-    // its own - nobody else in the room to trigger state patches, and no typing
-    // to send input - so the socket falls silent but for Colyseus's protocol
-    // ping/pong. Some WebSocket proxies (e.g. Render's) don't count those
-    // control frames as activity and idle-close the connection after ~a minute,
-    // dropping a perfectly healthy session; that then churned as a repeating
-    // "reconnecting…/Connected." cycle (a fresh auto-rejoin each time - see
-    // recoverConnection). A tiny no-op message on a timer keeps real data
-    // flowing so the proxy leaves the socket alone. It does nothing server-side
-    // (see RaceRoom's "keepalive" handler); sending it is the whole point.
-    const KEEPALIVE_INTERVAL_MS = 25000; // comfortably under a typical ~60s proxy idle window
+    // Ask the server for a sign of life. A dead connection isn't always closed: after
+    // switching networks, or with a stuck proxy, it can look open for minutes while
+    // nothing gets through. It also keeps Render's proxy from closing the connection
+    // of someone alone in the lobby, where nothing else is sent.
+    const PING_MS = 2000, MAX_UNANSWERED = 2;
+    let pingsUnanswered = 0;
     setInterval(() => {
       if (!room || !connected) return;
-      try { room.send("keepalive"); } catch (e) { /* socket just died; onDrop/onLeave will handle it */ }
-    }, KEEPALIVE_INTERVAL_MS);
+      if (pingsUnanswered >= MAX_UNANSWERED) return lostConnection();
+      pingsUnanswered++;
+      try { room.ping(() => { pingsUnanswered = 0; }); } catch (e) {}
+    }, PING_MS);
 
     // --- Races with more than a few racers --------------------------------------
     // In a `grouped` race the list shows the top 3 plus the people around me (the

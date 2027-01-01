@@ -4360,3 +4360,7 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   their speed so far (`tickRaceEstimate`), and sends it in `countdown`.
 - 2027-01-01: The Colyseus client library is served from our own server instead of unpkg.com. The site no longer breaks when
   unpkg is down or blocked, or when a new version comes out. Update the copy together with the server's Colyseus.
+- 2027-01-01: Fixed: "Reconnecting…" could stay up forever. Connection attempts had no time limit, so one that hung blocked all
+  later ones. Now each is given up after 3 seconds (longer after every failure) and retried at least every 5. The Colyseus
+  library's own reconnecting is off; `recoverConnection` is the only one. You keep your session and typed text if you're back
+  within 20 seconds. The page also pings the server every 2 seconds, as a dead connection can look open for minutes.

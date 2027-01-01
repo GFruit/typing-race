@@ -192,18 +192,8 @@ const CHAT_MESSAGE_MAX_LENGTH = 200;
 //     a real close disappears from the roster quickly.
 //   - RECONNECTION_GRACE_SECONDS: an ABNORMAL close (code 1006 / a ping-timeout
 //     terminate - i.e. a genuine network blip, which never sends a clean close
-//     frame). This has to be long enough for the client SDK's OWN automatic
-//     reconnection to actually LAND, or reconnecting is impossible: the SDK
-//     retries on an exponential backoff over tens of seconds
-//     (@colyseus/sdk's Room.reconnection), so a 2s window here (the old value)
-//     meant the server destroyed the session before the second retry, and
-//     every retry afterward hit a session that no longer existed - the client
-//     sat "reconnecting" against a corpse until the SDK exhausted all 15
-//     retries (~55s), buttons frozen, with a reload the only real recovery.
-//     20s comfortably covers the SDK reconnecting through a real blip. The
-//     seat is held that long for a truly-dead abnormal close too, but those
-//     are rarer than clean closes (which the beacon already clears fast), and
-//     holding a seat 20s beats making reconnection impossible.
+//     frame). Long enough for the client to get back through a real one; it keeps
+//     trying, at least every 5 seconds (see recoverConnection in client/index.html).
 const UNLOAD_GRACE_SECONDS = 1.5;
 const RECONNECTION_GRACE_SECONDS = 20;
 // Admin testing tool (see the "spawnBots"/"clearBots" handlers and
@@ -458,13 +448,8 @@ export class RaceRoom extends Room {
       player.emoji = emoji;
     },
 
-    // A no-op heartbeat. A lone, idle client fires this on a timer purely so the
-    // socket keeps carrying application-level traffic (see the client's
-    // KEEPALIVE_INTERVAL_MS): an otherwise-silent WebSocket - nobody else here
-    // to generate state patches, nobody typing to send input - can go minutes
-    // with only protocol ping/pong frames, which some proxies (e.g. Render)
-    // don't treat as activity and idle-close, dropping a healthy connection.
-    // There is nothing to do on receipt; being received is the entire point.
+    // Sent by pages from before 2027-01-01 that are still open. Colyseus disconnects
+    // a client that sends a message without a handler.
     keepalive: () => {},
 
     sendChat: (client: Client, payload: { text?: string }) => {
