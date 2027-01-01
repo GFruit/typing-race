@@ -10,21 +10,37 @@ import { defineServer, defineRoom, WebSocketTransport } from "colyseus";
 import { RaceRoom, ROOM_CODE_PATTERN, newRoom } from "./rooms/RaceRoom";
 
 const PAGE = path.join(__dirname, "..", "client", "index.html");
-let zipped = { mtimeMs: 0, body: Buffer.alloc(0) };
+// Link previews need the picture's full address. Render provides ours; not taken
+// from the request, which could claim any host.
+const SITE_URL = process.env.RENDER_EXTERNAL_URL ?? `http://localhost:${process.env.PORT || 2567}`;
+const PREVIEW_TITLES = {
+  lobby: "Typro: a live typing race",
+  room: "You're invited to a typing race",
+};
+type PageKind = keyof typeof PREVIEW_TITLES;
+const pages = new Map<PageKind, { mtimeMs: number; html: string; zipped: Buffer }>();
 
 /**
  * Sends the client, compressed: it's one ~600 KB file. Compressed once and kept,
  * until the file changes (while developing). no-cache makes browsers check for a
  * new version on every load; an unchanged one is answered with a 304.
  */
-function sendPage(req: express.Request, res: express.Response) {
+function sendPage(req: express.Request, res: express.Response, kind: PageKind) {
   res.setHeader("Cache-Control", "no-cache");
   res.vary("Accept-Encoding");
-  if (!req.acceptsEncodings("gzip")) return res.sendFile(PAGE);
   const { mtimeMs } = fs.statSync(PAGE);
-  if (mtimeMs !== zipped.mtimeMs) zipped = { mtimeMs, body: zlib.gzipSync(fs.readFileSync(PAGE), { level: 9 }) };
+  let page = pages.get(kind);
+  if (page?.mtimeMs !== mtimeMs) {
+    const html = fs.readFileSync(PAGE, "utf8")
+      .replace("{{preview-title}}", PREVIEW_TITLES[kind])
+      .replace("{{site-url}}", SITE_URL);
+    page = { mtimeMs, html, zipped: zlib.gzipSync(html, { level: 9 }) };
+    pages.set(kind, page);
+  }
+  res.type("html");
+  if (!req.acceptsEncodings("gzip")) return res.send(page.html);
   res.setHeader("Content-Encoding", "gzip");
-  res.type("html").send(zipped.body);
+  res.send(page.zipped);
 }
 
 // Dead-connection detection via ping/pong. This is the ONLY way we notice a
@@ -82,9 +98,9 @@ export const server = defineServer({
     // the URL. Anything that isn't a valid code goes to the lobby.
     app.get("/r/:code", (req, res) => {
       if (!ROOM_CODE_PATTERN.test(req.params.code.toLowerCase())) return res.redirect("/");
-      sendPage(req, res);
+      sendPage(req, res, "room");
     });
-    app.get(["/", "/index.html"], sendPage);
+    app.get(["/", "/index.html"], (req, res) => sendPage(req, res, "lobby"));
     app.use(express.static(path.dirname(PAGE)));
   },
 });

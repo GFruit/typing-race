@@ -4,6 +4,16 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Typro</title>
+  <meta name="description" content="A live typing race. Open it, press Play and race whoever is there. Free, no account needed." />
+  <!-- What a shared link looks like in a chat. The server fills in {{...}} (see app.config.ts). -->
+  <meta property="og:site_name" content="Typro" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="{{preview-title}}" />
+  <meta property="og:description" content="Open the link and race along. Free, no account needed." />
+  <meta property="og:image" content="{{site-url}}/preview.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
 
   <!-- Favicon: the crimson key from the logo, with a T. Inlined as an SVG data
        URI so there's no extra asset to serve. -->
@@ -427,6 +437,20 @@
       #tooltip:popover-open { animation: tooltip-in .1s ease-out; }
     }
     @keyframes tooltip-in { from { opacity: 0; } }
+
+    /* A short message over the top of the race view (see showToast). */
+    #toast {
+      position: absolute; z-index: 5; top: 10px; left: 50%; transform: translate(-50%, -6px);
+      box-sizing: border-box; width: max-content; max-width: calc(100% - 24px); padding: 9px 16px;
+      background: var(--k-key); color: var(--k-key-ink);
+      border: 1px solid var(--k-field-edge); border-radius: 10px;
+      box-shadow: 0 6px 18px rgba(10, 11, 12, .35);
+      font-size: 14px; font-weight: 500; line-height: 1.4; text-align: center;
+      pointer-events: none; opacity: 0; visibility: hidden;
+      transition: opacity .2s ease, transform .2s ease, visibility 0s .2s;
+    }
+    #toast[data-on="1"] { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition-delay: 0s; }
+    @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
 
     #settingsBox { position: relative; }
     #settingsBtn {
@@ -950,7 +974,6 @@
       display: inline-block; font-weight: 650; font-size: 12px;
       letter-spacing: .12em; text-transform: uppercase; color: var(--c-mute);
     }
-    #phaseBanner[data-phase="racing"] { color: var(--c-ok); }
 
     /* Three dots trailing "Waiting for racers", pulsing in sequence so an idle
        lobby reads as live rather than frozen. currentColor keeps them matched
@@ -1010,7 +1033,6 @@
     .racer-place .place:not([data-medal]) { background: var(--k-key); color: var(--k-key-ink); box-shadow: 0 .17em 0 rgb(var(--k-lip)); }
     /* Sidebar: keeps the spot for someone who's still typing. */
     .place:empty { opacity: .5; }
-    .dnf { margin-left: 6px; font-size: .85em; font-weight: 600; opacity: .65; }
 
     /* My own place ("1st") once I'm done, left of my WPM. Out of the flow, so the
        number stays centered. */
@@ -1036,8 +1058,12 @@
       font-size: 15px; font-weight: 650; opacity: .65;
     }
     #bigReadout[data-mode="countdown"] .readout-number { color: var(--c-count); }
+    /* An estimate ("~15"). Out of the flow, so the number doesn't move when it turns exact. */
+    #bigReadout[data-about="1"] .readout-number::before {
+      content: "~"; position: absolute; transform: translateX(-115%); opacity: .5;
+    }
 
-    /* Subtle race clock in the panel's top-left corner, mirroring the
+    /* "Next race in N" in the panel's top-left corner, mirroring the
        Spectate button opposite: same height, and as far in as its label. */
     #raceTimer {
       display: none; position: absolute; top: 12px; left: 24px;
@@ -1808,15 +1834,8 @@
        with .me's cyan as the fallback when an emoji can't be sampled. */
     .chat-msg-name, .player-name { font-weight: 600; color: var(--c-soft); }
     .chat-msg-name.me, .player-name.me { color: var(--c-info); }
-    /* Server system messages ("X joined the lobby") and local-only status lines
-       (the connection status - see setConnectionStatus - and the sound notice -
-       see refreshSoundStatusMessage) are styled IDENTICALLY, deliberately: a
-       status line should read as one more quiet note in the log, not as a
-       banner or an alert. Hence one shared declaration rather than two that
-       happen to match. The separate class name is kept only because the two
-       differ in origin - system lines come from the server and everyone sees
-       them, status lines never leave this tab. */
-    .chat-msg-system, .chat-msg-status { color: var(--c-mute); font-style: italic; }
+    /* Announcements, like "X joined the lobby". */
+    .chat-msg-system { color: var(--c-mute); font-style: italic; }
     #chatForm { display: flex; gap: 8px; padding-right: 16px; }
     /* While the race is live and the typing box owns the keyboard, the chat
        composer stands down (see render()) so a keystroke can't land in the
@@ -2123,7 +2142,9 @@
          glyph riding on it at .racer-emoji's compact size, matching desktop. */
       #sharedTrack[data-marker="emoji"] { height: 11px; }
       #sharedTrack[data-marker="emoji"] .shared-caret-emoji { font-size: 17px; }
-      #raceTimer { top: 10px; left: 14px; font-size: 11px; line-height: 16px; }
+      /* On the right, where there's nothing: "Spectate" is in the bottom bar. On the left
+         it would be under my place's crown. */
+      #raceTimer { top: 10px; left: auto; right: 14px; font-size: 11px; line-height: 16px; }
 
       #quote { font-size: 17px; letter-spacing: 0; }
       #quote[data-placeholder="1"] { font-size: 15px; }
@@ -2659,12 +2680,27 @@
       #bigReadout[data-mode="wpm"] .readout-number:not([data-rank])::after {
         content: "WPM"; display: inline; margin: 0 0 0 4px; font-size: 11px; letter-spacing: 0; opacity: .65;
       }
-      #bigReadout[data-mode="next"] .readout-number::before { content: "Next race in "; font-size: 12px; opacity: .65; }
+      #bigReadout[data-mode="next"] .readout-number::before {
+        content: attr(data-cap) " "; position: static; transform: none; font-size: 12px; opacity: .65;
+      }
+      #bigReadout[data-about="1"] .readout-number::before { content: attr(data-cap) " ~"; }
       #statusSlot[data-cta="row"] #hostStartBtn { padding: 9px 14px; }
       #phaseBanner .dots { display: none; }
       /* Racers only show on the text during a race. */
       .stage[data-idle="1"] #quoteWrap:is([data-windowed], :not([data-windowed])):has(#quote[data-ghosts="1"]) { --ghost-room: 0px; margin-top: 0; }
       #phaseBanner { font-size: 11px; letter-spacing: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    }
+    /* The same when it's a phone's keyboard that leaves this little (held sideways).
+       Media queries don't see a keyboard, so this is keyed to setKeyboardInset. */
+    html[data-kb-tight="1"] #mobileBar { padding-top: 5px; padding-bottom: 7px; }
+    html[data-kb-tight="1"] #typeInput { padding-top: 8px; padding-bottom: 8px; }
+    html[data-kb-tight="1"] .arena { padding-top: 4px; }
+    html[data-kb-tight="1"] .stage { margin-top: 0; margin-bottom: 4px; padding-top: 5px; padding-bottom: 5px; }
+    html[data-kb-tight="1"] #statusSlot { min-height: 0; margin-bottom: 4px; }
+    html[data-kb-tight="1"] :is(#leaderboard, #bigReadout .readout-cap, #myPlace .crown) { display: none; }
+    html[data-kb-tight="1"] #bigReadout .readout-number { margin: 0; font-size: 24px; }
+    html[data-kb-tight="1"] #bigReadout[data-mode="wpm"] .readout-number:not([data-rank])::after {
+      content: "WPM"; margin-left: 4px; font-size: 11px; opacity: .65;
     }
     /* Settings and the avatar picker cover the header too (they have a close button). */
     @media (max-width: 820px) and (max-height: 245px),
@@ -2694,7 +2730,7 @@
       html:not([data-race-bar="1"]) .arena { padding-top: 0; }
       .arena::before, .arena::after { content: none; } /* the panel fills the height */
       html:not([data-race-bar="1"]) #bigReadout .readout-number { font-size: 20px; }
-      #raceTimer { top: 0; left: 0; }
+      #raceTimer { top: 0; right: 0; }
     }
 
     /* --- Narrow windows (half a screen at 300% zoom and up) ---
@@ -2871,7 +2907,6 @@
 
     /* --- Arena: banner, readout, quote ------------------------------------- */
     html[data-theme="light"] #phaseBanner { color: var(--l-faint); }
-    html[data-theme="light"] #phaseBanner[data-phase="racing"] { color: #b0491f; }
     html[data-theme="light"] #bigReadout .readout-cap { color: var(--l-faint); }
     html[data-theme="light"] #bigReadout .readout-number { color: var(--l-ok); }
     html[data-theme="light"] #bigReadout[data-mode="countdown"] .readout-number { color: var(--l-count); }
@@ -2904,13 +2939,11 @@
     html[data-ink="light"] #phaseBanner,
     html[data-ink="light"] #bigReadout .readout-cap,
     html[data-ink="light"] #raceTimer { color: #c4c6c6; }
-    html[data-ink="light"] #phaseBanner[data-phase="racing"],
     html[data-ink="light"] #bigReadout .readout-number { color: #ffffff; }
     html[data-ink="light"] #bigReadout[data-mode="countdown"] .readout-number { color: #ff8093; }
     html[data-ink="dark"] #phaseBanner,
     html[data-ink="dark"] #bigReadout .readout-cap,
     html[data-ink="dark"] #raceTimer { color: #3f4245; }
-    html[data-ink="dark"] #phaseBanner[data-phase="racing"],
     html[data-ink="dark"] #bigReadout .readout-number { color: #111213; }
     html[data-ink="dark"] #bigReadout[data-mode="countdown"] .readout-number { color: var(--l-count); }
 
@@ -2972,7 +3005,7 @@
     html[data-theme="light"] .chat-msg-name, html[data-theme="light"] .player-name { color: var(--l-soft); }
     html[data-theme="light"] .chat-msg-name.me, html[data-theme="light"] .player-name.me,
     html[data-theme="light"] .roster-tag.mine, html[data-theme="light"] .roster-stat.mine { color: var(--l-me); }
-    html[data-theme="light"] .chat-msg-system, html[data-theme="light"] .chat-msg-status { color: var(--l-faint); }
+    html[data-theme="light"] .chat-msg-system { color: var(--l-faint); }
     html[data-theme="light"] .roster-tag { color: var(--l-faint); }
     html[data-theme="light"] #racersList li.me::before { background: rgba(0, 0, 0, .08); }
     html[data-theme="light"] #racersList li.rank-gap { border-color: var(--l-line2); }
@@ -3232,8 +3265,7 @@
     <!-- One span per letter: each is drawn as a key. -->
     <h1 aria-label="Typro"><span>T</span><span>y</span><span>p</span><span class="brand-accent">r</span><span class="brand-accent">o</span></h1>
     <!-- Nothing sits between the wordmark and the identity box on purpose.
-         Connection status lives in the chat log as a local status line (see
-         setConnectionStatus), and the room id / racer count that used to be
+         Connection trouble shows over the race view (see setTrouble), and the room id / racer count that used to be
          here are gone: the count is the sidebar's "Racers 3 / 5" row, and the
          room id was only ever dev/QA visibility. -->
     <button id="createRoomBtn" class="btn-corner" type="button" aria-label="Create a private room"
@@ -3567,6 +3599,7 @@
       <!-- The typing "stage": a distinct panel behind the test, set apart from
            the arena wall (see .stage / .arena in the stylesheet). Same on
            desktop and compact; --panel-alpha controls its see-through. -->
+      <div id="toast" role="status"></div>
       <div class="stage">
       <div id="raceTimer"></div>
       <div id="statusSlot">
@@ -4022,12 +4055,10 @@
       if (!Ctor) return null; // no WebAudio: cues are simply silent
       audioCtx = new Ctor();
       // The context itself is the authority on whether sound can play, so hang
-      // the flush and the prompt off its own state changes rather than off the
-      // particular code path that happened to wake it. Covers wakes we didn't
-      // initiate, and re-shows the prompt if it ever gets suspended again.
+      // the flush off its own state changes rather than off the particular code
+      // path that happened to wake it. Covers wakes we didn't initiate.
       audioCtx.addEventListener("statechange", () => {
         flushPendingCue();
-        refreshSoundStatusMessage();
         updateKeepAlive();
       });
       masterGain = audioCtx.createGain();
@@ -4141,7 +4172,7 @@
     function resumeAudio() {
       const ctx = getAudioCtx();
       if (!ctx) return Promise.resolve();
-      const settle = () => { flushPendingCue(); refreshSoundStatusMessage(); updateKeepAlive(); };
+      const settle = () => { flushPendingCue(); updateKeepAlive(); };
       if (ctx.state !== "suspended") { settle(); return Promise.resolve(); }
       return ctx.resume().then(settle, settle);
     }
@@ -4185,106 +4216,12 @@
       // click/keypress (which is what the browser is actually waiting for -
       // see the pointerdown/keydown listener above).
       ctx.resume().then(flushPendingCue, () => {});
-      // A cue we couldn't play is the proof that sound is blocked, so this is
-      // exactly the moment to surface the notice.
-      refreshSoundStatusMessage();
     }
     ["pointerdown", "keydown"].forEach((evt) =>
       document.addEventListener(evt, resumeAudio, { passive: true }));
 
-    // Browsers refuse to play anything until the user has interacted with THIS
-    // tab, and there is no way around it: user activation requires a trusted
-    // event, so a synthesized click grants nothing. That matters here because
-    // "open the lobby and wait for someone to show up" is a perfectly normal
-    // way to use this page, and it involves clicking nothing at all - so the
-    // arrival cue, the one sound you'd actually be waiting on, is precisely the
-    // one the policy eats. Rather than fail silently, say so - as a line in the
-    // chat log, the same way a "joined the lobby" line would say something.
-    //
-    // Deliberately NOT a floating banner/button: that read as a control, and
-    // clicking it made a whole element disappear with no trace, which felt
-    // like nothing had happened. A chat line can instead visibly CHANGE state
-    // in place (blocked -> enabled) and then simply remain as history, exactly
-    // like every other line in the log - nothing to vanish, nothing surprising.
-    //
-    // `soundStatusEntry` is the object (if any) currently sitting in
-    // myVisibleChat for this. Held onto so a blocked -> enabled flip can update
-    // that same line in place rather than appending a second one.
-    let soundStatusEntry = null;
-
-    function newSoundStatusEntry() {
-      soundStatusEntry = { local: true, kind: "soundBlocked", text: "Sound is blocked, click anywhere to enable." };
-      myVisibleChat.push(soundStatusEntry);
-      renderChatDom();
-    }
-
-    function refreshSoundStatusMessage() {
-      // The log can drop our line without going through us: it's capped at
-      // CHAT_HISTORY_LIMIT_CLIENT and trims from the FRONT (which is exactly
-      // where this line sits after a normal page load, the log being empty when
-      // it was added). That
-      // leaves `soundStatusEntry` pointing at an object nobody can see, and
-      // every check below would then think the line is still on screen and
-      // never re-add it. So trust the log, not the pointer.
-      if (soundStatusEntry && myVisibleChat.indexOf(soundStatusEntry) === -1) soundStatusEntry = null;
-
-      if (!playSounds) {
-        // The user doesn't want cues at all, so whether the browser would
-        // allow them is moot - nothing to prompt about. Also what makes "off
-        // once, then quiet on every later visit" happen for free: this reads
-        // the CURRENT setting, not a permanent one-way flag, so turning sound
-        // back on later brings the notice back too, which is what someone who
-        // just changed their mind would expect.
-        if (soundStatusEntry) removeSoundStatusEntry();
-        return;
-      }
-
-      const running = audioCtx && audioCtx.state === "running";
-      const wantKind = running ? "soundEnabled" : "soundBlocked";
-
-      if (!soundStatusEntry) {
-        // Nothing on screen. Only "blocked" is worth saying from a standing
-        // start - there's nothing to announce about sound that has simply
-        // always worked.
-        if (!running) newSoundStatusEntry();
-        return;
-      }
-
-      if (soundStatusEntry.kind === wantKind) return; // already says the right thing
-
-      if (running) {
-        // blocked -> enabled. Mutated in place and repainted, so the line stays
-        // where the user last saw it (and where they just clicked) rather than
-        // jumping to the bottom of the log.
-        soundStatusEntry.kind = "soundEnabled";
-        soundStatusEntry.text = "Sound enabled.";
-        renderChatDom();
-        return;
-      }
-
-      // enabled -> blocked. Sound working and then stopping is NEWS, not an
-      // amendment to a line that may be far up the backlog by now - editing it
-      // in place would change history somewhere the user isn't looking and show
-      // nothing where they are. So the old "Sound enabled." stays put as the
-      // record of what happened then, and a fresh "blocked" line is appended at
-      // the BOTTOM, arriving like any other new chat message.
-      newSoundStatusEntry();
-    }
-
-    function removeSoundStatusEntry() {
-      const i = myVisibleChat.indexOf(soundStatusEntry);
-      if (i !== -1) myVisibleChat.splice(i, 1);
-      soundStatusEntry = null;
-      renderChatDom();
-    }
-
-    // Create the context at load, purely so its state can be read: it starts
-    // suspended under the autoplay policy, which is what tells us whether to
-    // show the notice. Costs nothing audible and produces no tab audio
-    // indicator. The initial refreshSoundStatusMessage() call that notices
-    // this happens later in the script (search for its name) - myVisibleChat
-    // and chatMessages don't exist yet at this point, so calling it here would
-    // throw.
+    // Until the first click or key press the browser keeps the context suspended. That's
+    // fine: pressing Play is one.
     if (playSounds) getAudioCtx();
 
     // A mechanical-keyboard style clack: a very short burst of filtered noise,
@@ -4435,67 +4372,54 @@
     }
 
     const CHAT_HISTORY_LIMIT_CLIENT = 50; // mirrors RaceRoom.ts's CHAT_HISTORY_LIMIT
+    // Kept over a refresh. Per room, so the lobby's
+    // chat doesn't show up in a private room opened in the same tab.
+    const CHAT_LOG_KEY = "typingRace.chatLog" + (roomCode ? "." + roomCode : "");
     let myVisibleChat = [];
+    try { myVisibleChat = JSON.parse(sessionStorage.getItem(CHAT_LOG_KEY)) || []; } catch (e) {}
+    function persistChatLog() {
+      try { sessionStorage.setItem(CHAT_LOG_KEY, JSON.stringify(myVisibleChat)); } catch (e) {}
+    }
 
-    // --- Connection status, as a chat line -----------------------------------
-    // Used to be a "Connected as X (spectating)" label in the header, which was
-    // both redundant (your name sits in the identity box, and the join button
-    // already spells out racing/queued/spectating) and misleading, since it
-    // claimed "Connected" throughout the SDK's silent reconnect retries. It's a
-    // chat line now: the header stays clean, and a drop reads as an event that
-    // HAPPENED at a moment in the log, which is what it is.
-    //
-    // Every one of these renders as the same quiet grey italic line as a
-    // system message - no icons, no color coding, however bad the news. The
-    // wording carries the severity on its own, and a log where one line shouts
-    // trains you to ignore the ones that don't.
-    //
-    // There is deliberately no "disconnected — reload to rejoin" state anymore:
-    // onLeave now auto-rejoins on its own (see recoverConnection), so a dropped
-    // socket is a "reconnecting…" that resolves without the user lifting a
-    // finger. Only a genuinely unreachable server (the recovery join itself
-    // throwing) lands on "failed", where a reload/refocus really is the way back.
-    const CONNECTION_STATUS = {
-      connecting:   { text: "Connecting…" },
-      connected:    { text: "Connected." },
-      reconnecting: { text: "Connection lost — reconnecting…" },
-      reconnected:  { text: "Reconnected." },
-      failed:       { text: "Couldn't reach the server — reload to retry." },
-      kicked:       { text: "The host kicked you from this room." },
-      banned:       { text: "The host banned you from this room." },
+    // --- Toast: a short message over the race view -----------------------------
+    const toastEl = document.getElementById("toast");
+    let toastTimer = 0;
+    // `ms`: how long it stays, counted from when the tab is in view. Without it, until hideToast.
+    function showToast(text, ms) {
+      clearTimeout(toastTimer);
+      toastEl.textContent = text;
+      toastEl.dataset.on = "1";
+      if (!ms) return;
+      const wait = () => { toastTimer = document.hidden ? setTimeout(wait, 500) : setTimeout(hideToast, ms); };
+      wait();
+    }
+    function hideToast() {
+      clearTimeout(toastTimer);
+      toastEl.dataset.on = "0";
+    }
+
+    // Connection trouble. Nothing is said while all is well, and none of these ask for
+    // a reload: the connection comes back by itself (see recoverConnection).
+    const CONNECTION_TROUBLE = {
+      connecting:   "Connecting…",
+      reconnecting: "Connection lost. Reconnecting…",
+      failed:       "Can't reach the server. Trying again…",
     };
-    let connectionStatusEntry = null;
-
-    function setConnectionStatus(kind) {
-      const status = CONNECTION_STATUS[kind];
-      if (!status) return;
-
-      // The log is capped and trims from the FRONT, so it
-      // can drop our line without going through us, leaving a pointer to something nobody can see. Trust the log, not the
-      // pointer, and re-append below if it's gone.
-      if (connectionStatusEntry && myVisibleChat.indexOf(connectionStatusEntry) === -1) connectionStatusEntry = null;
-      if (connectionStatusEntry && connectionStatusEntry.statusKind === kind) return; // already says this
-
-      // The connection status is a single evolving fact, so keep updating our
-      // one line in place for as long as it's still the last thing in the log.
-      // That collapses a whole connecting -> reconnecting -> reconnected cycle
-      // into ONE line that changes - and, crucially, collapses REPEATED cycles
-      // too: a lone, idle client whose quiet socket keeps getting proxy-dropped
-      // and auto-rejoined (see recoverConnection / the keepalive) just watches
-      // that line flip, instead of accreting a fresh "Disconnected"/"Connected"
-      // pair every minute. Once other messages have arrived underneath, our line
-      // has become history where the user isn't looking, so we append a new one
-      // at the BOTTOM instead, arriving like any other message.
-      const isLast = connectionStatusEntry === myVisibleChat[myVisibleChat.length - 1];
-      if (connectionStatusEntry && isLast) {
-        connectionStatusEntry.statusKind = kind;
-        connectionStatusEntry.text = status.text;
-      } else {
-        connectionStatusEntry = { local: true, statusKind: kind, text: status.text };
-        myVisibleChat.push(connectionStatusEntry);
-        while (myVisibleChat.length > CHAT_HISTORY_LIMIT_CLIENT) myVisibleChat.shift();
+    // Only if it lasts: most interruptions are over before anyone notices.
+    const TROUBLE_AFTER_MS = 1500;
+    let trouble = null, troubleShown = false, troubleTimer = 0;
+    function setTrouble(kind) {
+      trouble = CONNECTION_TROUBLE[kind] || null;
+      if (!trouble) {
+        clearTimeout(troubleTimer);
+        troubleTimer = 0;
+        if (troubleShown) hideToast();
+        troubleShown = false;
+      } else if (troubleShown) {
+        showToast(trouble);
+      } else if (!troubleTimer) {
+        troubleTimer = setTimeout(() => { troubleShown = true; showToast(trouble); }, TROUBLE_AFTER_MS);
       }
-      renderChatDom();
     }
 
     // Who's in the lobby as far as I know, by publicId. Seeded silently from the
@@ -5255,8 +5179,6 @@
     // everything that can resize the log (the keyboard, the roster standing
     // down, the sheet opening, a rotation) and hook each one, watch the box
     // itself: any time it changes size, put it back on the newest message.
-    // Compact layout only - on desktop the panel's scroll position is the
-    // user's, and a window resize must not drag them out of the backlog.
     if (window.ResizeObserver) {
       // Only follows if they were already at the bottom, so resizing while
       // reading back through history leaves them where they were.
@@ -5265,7 +5187,7 @@
         chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight <= 24;
       chatMessages.addEventListener("scroll", () => { stickToBottom = nearBottom(); }, { passive: true });
       new ResizeObserver(() => {
-        if (!compactLayout.matches || !stickToBottom) return;
+        if (!stickToBottom) return;
         chatMessages.scrollTop = chatMessages.scrollHeight;
       }).observe(chatMessages);
     }
@@ -5324,19 +5246,16 @@
       // popover's field (settings name, emoji search) - so never hijack from one.
       const tag = el && el.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || (el && el.isContentEditable)) return;
-      // Space (and only Space) still activates a focused button/link/toggle - in
-      // particular the Join button keeps focus after a click, and Space is how a
-      // keyboard user works it - so leave that one key to it. Every other
-      // printable char, even on a focused button, is fair game for chat: buttons
-      // do nothing with letters, so routing them to the composer is exactly what
-      // "type anywhere to chat" should do (this is what let a click on Join
-      // swallow your next keystrokes instead of starting a chat message).
+      // Space still activates a focused button/link/toggle, so leave that one key
+      // to it. Every other printable char, even on a focused button, is fair game
+      // for chat: buttons do nothing with letters.
       if (e.key === " " && el && el !== document.body) return;
       // While racing (or warming up) the keystroke is the race's, not chat's. The
       // box normally has focus already; this is for PCs that report themselves as
       // touchscreens (see isTouchMode), where render() leaves it unfocused until a
       // mouse has been seen.
       if (raceInputLive || raceInputWarmup) { typeInput.focus(); return; }
+      if (e.key === " ") return; // no message starts with one
       // Touch never auto-focuses the chat (a keyboard with no tap behind it is
       // worse than useless), and the composer has to be available.
       if (isTouchMode() || chatForm.dataset.hidden === "1") return;
@@ -5510,6 +5429,12 @@
     let kbExpected = 0; // the height being held open right now; 0 = none
     let kbExpectTimer = 0;
     // x scale: pinch-zooming shrinks vv.height too.
+    const KB_TIGHT_HEIGHT = 245; // as in the CSS for screens this short
+    function setKeyboardInset(px) {
+      const root = document.documentElement;
+      root.style.setProperty("--kb-inset", px + "px");
+      root.dataset.kbTight = px > 0 && window.innerHeight - px <= KB_TIGHT_HEIGHT ? "1" : "0";
+    }
     const coveredByKeyboard = (vv) => window.innerHeight - vv.height * vv.scale;
     function endKeyboardExpectation() {
       clearTimeout(kbExpectTimer);
@@ -5526,14 +5451,14 @@
       if (!raisesKeyboard(e.target)) return;
       if (kbClosing) { // refocused before it was gone: it stays
         endKeyboardClosing();
-        document.documentElement.style.setProperty("--kb-inset", Math.round(coveredByKeyboard(vv)) + "px");
+        setKeyboardInset(Math.round(coveredByKeyboard(vv)));
       }
       if (kbWasOpen || coveredByKeyboard(vv) > 120) return; // already up
       const width = window.innerWidth;
       kbExpected = Math.round(kbHeights[width] ?? window.innerHeight * 0.42);
       // Only the size: the full update can re-render, which mustn't happen in the
       // middle of a focus change. It follows when the keyboard reports in.
-      if (kbExpected) document.documentElement.style.setProperty("--kb-inset", kbExpected + "px");
+      if (kbExpected) setKeyboardInset(kbExpected);
       clearTimeout(kbExpectTimer);
       kbExpectTimer = setTimeout(() => {
         const covered = Math.round(coveredByKeyboard(vv));
@@ -5558,7 +5483,7 @@
       const vv = window.visualViewport;
       if (kbClosing || !vv || !isTouchMode() || coveredByKeyboard(vv) <= 120) return;
       kbClosing = true;
-      document.documentElement.style.setProperty("--kb-inset", "0px");
+      setKeyboardInset(0);
       // If it's somehow still up after this, go back to what's measured. Generous,
       // because giving up on a keyboard that's merely slow is itself a flicker:
       // the shell shrinks, then grows again.
@@ -5599,7 +5524,7 @@
         }
       }
       document.documentElement.style.setProperty("--kb-pan", pan + "px");
-      document.documentElement.style.setProperty("--kb-inset", inset + "px");
+      setKeyboardInset(inset);
       document.documentElement.dataset.kb = inset > 0 ? "1" : "0";
       // The ghost carets are positioned from measured character boxes, so they
       // have to be redrawn whenever the text reflows under them. The window
@@ -5938,10 +5863,12 @@
     // `raceInputArmed`, not `!typeInput.disabled`: the box is also left enabled
     // while parked on the results screen (see keyboardParked), and there is
     // nothing to tap for there - the next race isn't up yet, and prompting for
-    // one would be asking the racer to do something pointless.
+    // one would be asking the racer to do something pointless. The same goes for
+    // waiting for a private room's host to start.
     function refreshTapHint() {
       const show = isTouchMode() &&
                    raceInputArmed &&
+                   room?.state.phase !== "waiting" &&
                    document.activeElement !== typeInput;
       tapHintWrap.dataset.hint = show ? "1" : "0";
     }
@@ -6300,14 +6227,10 @@
       renderChatDom();
     }
 
-    // The part of chat rendering that only ever touches myVisibleChat + the
-    // DOM, with no server `state` involved. Split out from renderChat() so the
-    // local-only sound-status row (see refreshSoundStatusMessage) can force a
-    // repaint immediately when audio unlocks or the setting changes, rather
-    // than waiting for the next server broadcast to happen to arrive.
     function renderChatDom() {
       // Rows go in the inner wrapper, which is bottom-anchored (see
       // #chatMessagesInner) so the log grows upward from the input.
+      persistChatLog();
       chatMessagesInner.innerHTML = "";
       if (myVisibleChat.length === 0) {
         const empty = document.createElement("div");
@@ -6317,18 +6240,7 @@
       } else {
         myVisibleChat.forEach((msg) => {
           const row = document.createElement("div");
-          if (msg.local) {
-            // A local status line: never sent to or seen by anyone else. Two
-            // producers - the connection status (setConnectionStatus) and the
-            // sound notice (refreshSoundStatusMessage) - and nothing here needs
-            // to know which, nor how urgent it is: every one of them renders as
-            // the same quiet grey italic line as a system message. No
-            // affordances on the row itself either; the sound one says "click
-            // anywhere", and anywhere already works via the page-wide
-            // resumeAudio listener.
-            row.className = "chat-msg chat-msg-status";
-            row.textContent = msg.text;
-          } else if (msg.system) {
+          if (msg.system) {
             // "X joined the lobby" / "X left the lobby"
             row.className = "chat-msg chat-msg-system";
             row.textContent = msg.name + msg.text;
@@ -6492,7 +6404,7 @@
 
     function showRemoved(ban) {
       removed = true;
-      setConnectionStatus(ban ? "banned" : "kicked");
+      setTrouble(null);
       // Someone kicked may come back, but has to find the link again: it leaves the
       // address bar, and closing the message any way leads to the lobby.
       if (!ban) history.replaceState(null, "", "/");
@@ -6558,22 +6470,24 @@
       // Room.reconnection: 15 retries on exponential backoff), and during it
       // `onLeave` does NOT fire - which is why the old header label sat there
       // claiming "Connected" for up to ~55s after the socket had actually died.
-      // These two signals are that window's start and end, so the log can say
+      // These two signals are that window's start and end, so we can say
       // what's really happening while it runs.
       room.onDrop(() => {
         connected = false;
         joinBtn.disabled = true;
-        setConnectionStatus("reconnecting");
+        setTrouble("reconnecting");
       });
 
       room.onReconnect(() => {
         connected = true;
         joinBtn.disabled = false;
         sendAutoJoin(); // it may have been switched while we were offline
-        setConnectionStatus("reconnected");
+        setTrouble(null);
       });
 
       room.onMessage("removed", ({ ban }) => showRemoved(ban));
+
+      room.onMessage("idle", () => showToast("You stopped typing, so you're out of this race.", 6000));
 
       room.onLeave(() => {
         connected = false;
@@ -6582,17 +6496,17 @@
         // The SDK gave up its own reconnect (the server-side session is gone),
         // but we DON'T dead-end the user on a "reload to rejoin": recover
         // automatically with a fresh join so the site becomes usable again on
-        // its own, and keep the log reading as one continuous "reconnecting…"
-        // until it lands. If even the fresh join fails (server truly
-        // unreachable) connect() lands on "failed", where refocusing the tab
-        // retries (see visibilitychange).
-        setConnectionStatus("reconnecting");
+        // its own. If even the fresh join fails, connect() keeps trying.
+        setTrouble("reconnecting");
         recoverConnection();
       });
     }
 
+    const RETRY_FIRST_MS = 2000, RETRY_MAX_MS = 15000;
+    let retryDelay = RETRY_FIRST_MS;
+    let retryTimer = 0;
+
     async function connect() {
-      setConnectionStatus("connecting");
       const opts = { name: myName, clientId: myClientId, emoji: myEmoji || undefined, autoRace: autoJoin };
       try {
         const savedToken = sessionStorage.getItem(RECONNECT_TOKEN_KEY);
@@ -6622,18 +6536,22 @@
         }
 
         attachRoom(initialRoom);
-        setConnectionStatus("connected");
+        retryDelay = RETRY_FIRST_MS;
+        setTrouble(null);
       } catch (e) {
         if (e.code === BANNED_CODE) { showRemoved(true); return; }
-        setConnectionStatus("failed");
+        setTrouble("failed");
         console.error(e);
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(recoverConnection, retryDelay); // does nothing if we're back by then
+        retryDelay = Math.min(retryDelay * 1.5, RETRY_MAX_MS);
       }
     }
 
     // Self-heal a lost connection back into a WORKING room, instead of leaving
     // the page dead-ended: buttons disabled and every action pointed at a room
     // object whose socket is gone (the old behavior, which only a manual reload
-    // fixed). Two things call this:
+    // fixed). These call it, besides connect()'s own retries:
     //   1. onLeave, when the SDK's automatic reconnection has exhausted itself
     //      against a session the server already cleaned up (the token is dead,
     //      so there's nothing left to resume - a fresh join is the only way
@@ -6643,6 +6561,7 @@
     //      server-side reconnect grace - so the SDK's retries are hopeless by
     //      the time you look at it again; re-joining on focus is what actually
     //      brings it back.
+    //   3. The browser noticing it's online again.
     // connect() itself tries the reconnect token first (resuming the same seat
     // if the blip was brief enough that the server still holds it) before
     // falling back to a fresh join, so a quick recoverable drop still keeps
@@ -6703,6 +6622,7 @@
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible" && !connected) recoverConnection();
     });
+    window.addEventListener("online", recoverConnection);
 
     // Application-level keepalive. A lone, idle client generates no traffic of
     // its own - nobody else in the room to trigger state patches, and no typing
@@ -6773,11 +6693,11 @@
       return n + ((tens > 10 && tens < 14) || n % 10 > 3 || n % 10 === 0 ? "th" : ["st", "nd", "rd"][n % 10 - 1]);
     }
 
-    // A place as a small key, see .place. No medal for someone who didn't finish.
-    function placeBadge(place, medal = true) {
+    // A place as a small key, see .place.
+    function placeBadge(place) {
       const el = document.createElement("span");
       el.className = "place";
-      if (medal && place <= 3) el.dataset.medal = place;
+      if (place <= 3) el.dataset.medal = place;
       el.setAttribute("role", "img");
       el.setAttribute("aria-label", `${ordinal(place)} place`);
       const num = document.createElement("span");
@@ -6926,8 +6846,8 @@
       leaderboardEntries.sort(byJoinOrder);
 
       // Once results are in, show final standings (by place) instead of the
-      // join order. Results only ever include true finishers/DNFs that
-      // RaceRoom actually ranked, not mid-race AFK dropouts (which have
+      // join order. Results only ever include those who finished,
+      // not mid-race AFK dropouts (which have
       // no place), so this uses `racing` rather than `leaderboardEntries`.
       // Except in a private room, where they're still in: there they keep their
       // "AFK" row, below everyone with a place.
@@ -7099,7 +7019,7 @@
         goingAgain ? "In next race" :
         iAmDone ? "Next race" :
         iStart && !iAmIn ? "Join race" : // "Play!" beside "Start race" would read as the same thing
-        iAmRacing ? "Spectate" :
+        iAmRacing ? (awaitingHost ? "Spectate" : "Leave race") :
         iAmQueued ? "Leave Next Race" :
         canJoinNow ? "Play!" : "Join Next Race";
       // Drives both the "leaving" button styling and the click handler's
@@ -7113,28 +7033,28 @@
       // With nobody in, Start can't be pressed and joining is the next step, so the
       // button stays red ("idle") instead of grey ("beside").
       joinBtn.dataset.state =
-        iAmDone ? (showWpm || state.phase === "racing" ? "again" : "idle") : // "idle": no number to be beside
+        iAmDone ? (showWpm ? "again" : "idle") : // "idle": no number to be beside
         iStart && !iAmIn && racerTotal > 0 ? "beside" : (iAmRacing || (iStart && iAmIn)) ? "racing" : "idle";
       watchBtn.hidden = !iAmDone;
       createRoomBtn.hidden = iAmIn && (!iAmDone || goingAgain);
       // Nothing about my status goes in the header: the button above says it
       // (Play! / Spectate / ...), my name is in the identity box,
-      // the racer count is in the sidebar, and connection
-      // status lives in the chat log (see setConnectionStatus).
+      // and the racer count is in the sidebar.
 
       // Large WPM readout: your own live speed while racing AND your final
       // speed on the results screen (so it isn't overwritten by "Next race
       // in…" - people want to see how they did). Shown when the setting is on
-      // and you were a racer (a finisher/DNF still has status "racing" during
+      // and you were a racer (they still have status "racing" during
       // results, and their wpm is frozen at their final value).
       const showWpmNow =
         (state.phase === "racing" || state.phase === "finished") && iAmRacing && showWpm;
 
       // Everyone without a WPM in that spot (watching, or the setting is off) gets the
-      // time left there, then the time to the next race. The spot is never empty, so
-      // the tracks and the text below don't move between phases.
-      const showClockNow = !showWpmNow &&
-        (state.phase === "racing" || (state.phase === "finished" && !awaitingHost && (!iAmDone || goingAgain)));
+      // time to the next race there. During a race that's an estimate, for people watching.
+      // A private room has no set time for the next race, so it's the end of this one.
+      const watchingRace = state.phase === "racing" && !iAmRacing;
+      const showClockNow = watchingRace ||
+        (!showWpmNow && state.phase === "finished" && !awaitingHost && (!iAmDone || goingAgain));
       statusSlot.dataset.cta = !iAmRacing && (state.phase === "countdown" || showClockNow) ? "row" : "";
 
       // Countdown cues: a tick at 3, 2 and 1, then a higher "go" the instant
@@ -7215,17 +7135,20 @@
         }
       }
       phaseBanner.style.display =
-        (showClockNow || showWpmNow || showCountdownNow || iStart || iAmDone) ? "none" : "inline-block";
+        (showClockNow || showWpmNow || showCountdownNow || iStart || iAmDone || (state.phase === "racing" && iAmRacing))
+          ? "none" : "inline-block";
 
       // Big readout: the countdown, then my WPM or the clock. Both captions stay laid out either way (only their opacity is
       // toggled), so the number itself never shifts - see #bigReadout.
       bigReadout.dataset.visible = (showCountdownNow || showWpmNow || showClockNow) ? "1" : "0";
       bigReadout.dataset.mode = showCountdownNow ? "countdown" :
-        !showClockNow ? "wpm" : state.phase === "racing" ? "clock" : "next";
+        showClockNow ? "next" : "wpm";
       readoutTop.dataset.on = showCountdownNow || showClockNow ? "1" : "0";
       // Left alone while my WPM shows, so the old caption fades out unchanged.
       if (showCountdownNow) readoutTop.textContent = "Race starts in";
-      else if (showClockNow) readoutTop.textContent = state.phase === "racing" ? "Time left" : "Next race in";
+      else if (showClockNow) readoutTop.textContent = watchingRace && roomCode ? "Race ends in" : "Next race in";
+      readoutNumber.dataset.cap = readoutTop.textContent; // for very short screens, which have no captions
+      bigReadout.dataset.about = watchingRace ? "1" : "0";
       // Shown once rivals are picked: before that everyone is level and ranks are noise.
       // Once I'm done, showMyPlace takes over.
       const myRank = state.phase === "racing" && showWpmNow && rivals.length > 0 &&
@@ -7245,7 +7168,7 @@
         const live = bigLive && bigLive.get(room.sessionId);
         readoutValue.textContent = live ? live.wpm : me ? me.wpm : 0;
       } else if (showClockNow) {
-        readoutValue.textContent = state.phase === "racing" ? formatTime(state.countdown) : state.countdown;
+        readoutValue.textContent = state.countdown;
       }
 
       // Clear the input box + committed words whenever a new quote was
@@ -7286,14 +7209,17 @@
         resetErrorState();
       }
 
-      // Subtle timing text, top-left of the panel. During the race it's the
-      // countdown to the timeout, on the results screen the one to the next
-      // race. Only while my WPM holds the center: otherwise that's in the big
-      // readout.
-      if (state.phase === "racing" && showWpmNow) {
-        raceTimer.dataset.visible = "1";
-        raceTimer.textContent = formatTime(state.countdown);
-      } else if (state.phase === "finished" && showWpmNow && !iStart && (!iAmDone || goingAgain)) {
+      // Once I'm done the box is empty again: a phone keeps it up through the results
+      // (see keyboardParked). The finished text is painted from `committed`.
+      if (me && me.finished && typeInput.value) {
+        typeInput.value = "";
+        committed = state.quote;
+        resetErrorState();
+      }
+
+      // The time to the next race, top-left of the panel on the results screen. Only
+      // while my WPM holds the center: otherwise that's in the big readout.
+      if (state.phase === "finished" && showWpmNow && !iStart && (!iAmDone || goingAgain)) {
         raceTimer.dataset.visible = "1";
         raceTimer.textContent = awaitingHost ? "Waiting for the host…" : `Next race in ${state.countdown}…`;
       } else {
@@ -7517,12 +7443,6 @@
         lastFitSig = fitSig;
         scheduleTrackFitRecheck();
       }
-    }
-
-    function formatTime(totalSeconds) {
-      const m = Math.floor(totalSeconds / 60);
-      const s = totalSeconds % 60;
-      return `${m}:${String(s).padStart(2, "0")}`;
     }
 
     // Renders the quote with per-character coloring against `input`, plus an
@@ -7829,14 +7749,12 @@
         if (!li) return;
 
         if (person.rank > TOP_COUNT + 1 && i === TOP_COUNT) li.classList.add("rank-gap");
-        const dnf = resultsMode && !person.finished;
-        if (dnf) li.querySelector(".player-name")?.after(dnfTag());
         addRowStat(li, person.afk ? "AFK" : `${person.wpm} wpm`, person.me);
         // Before the emoji, the same badge as on the arena's own rows. Empty until
         // there's a place, so that nothing moves when it comes in.
         if (contested) {
           const place = person.rank || (person.finished && person.place) || (resultsMode ? person.place || i + 1 : 0);
-          const badge = place ? placeBadge(place, !dnf) : document.createElement("span");
+          const badge = place ? placeBadge(place) : document.createElement("span");
           badge.className = "place";
           li.prepend(badge);
         }
@@ -8173,29 +8091,18 @@
       return row;
     }
 
-    function dnfTag() {
-      const el = document.createElement("span");
-      el.className = "dnf";
-      el.textContent = "DNF";
-      el.title = "Did not finish";
-      return el;
-    }
-
     // The identity half of a row: who this is. Split out from the numbers
     // below because mode "swap" cross-fades it while the bar keeps updating.
     function paintRowLabel(row, person, index, resultsMode) {
       const label = person.name + (person.me ? " (you)" : "");
       if (person.queued || person.afk) resultsMode = false; // no place in this race
-      const dnf = resultsMode && !person.finished;
       // A place is final as soon as someone finishes, so it shows right away.
       const place = !contested ? 0 : person.finished && person.place ? person.place : resultsMode ? index + 1 : 0;
-      row.nameSpan.replaceChildren(
-        label + (person.finished && !place && !resultsMode ? " ✓" : ""),
-        ...(dnf ? [dnfTag()] : []));
-      const placeKey = place ? `${person.sessionId}:${place}:${dnf}` : "";
+      row.nameSpan.textContent = label + (person.finished && !place && !resultsMode ? " ✓" : "");
+      const placeKey = place ? `${person.sessionId}:${place}` : "";
       if (row.placeKey !== placeKey) { // don't replay the animation
         row.placeKey = placeKey;
-        row.placeEl.replaceChildren(...(place ? [placeBadge(place, !dnf)] : []));
+        row.placeEl.replaceChildren(...(place ? [placeBadge(place)] : []));
       }
       row.nameSpan.className = person.me ? "me" : "";
       row.emoji.textContent = person.emoji || "🚀";
@@ -8464,6 +8371,8 @@
     // the input box hold what was actually typed, which is just local text).
     joinBtn.onclick = () => {
       if (!room) return;
+      // Or the next Space or Enter would press it again, which by then means "Leave".
+      joinBtn.blur();
       // One message either way: back out, or ask to be in. The server decides
       // what asking gets me - the race being set up or the next one (see RaceRoom's
       // setStatus/acceptsNewRacers) - and render() reflects whichever came
@@ -11255,13 +11164,7 @@
     // turned on: hearing the actual result is the point of a volume control.
     soundVolumeSlider.addEventListener("change", () => { if (playSounds) cueTick(); });
 
-    // First check of whether to show the sound-status chat line (see
-    // refreshSoundStatusMessage's own comment for why it lives in chat at
-    // all). Deferred to here, rather than run right where the AudioContext is
-    // created above, because it needs myVisibleChat/chatMessages/renderChatDom,
-    // all declared later in the script than that point.
-    refreshSoundStatusMessage();
-    // Likewise for the keep-alive: if audio happens to already be unblocked on
+    // Start the keep-alive: if audio happens to already be unblocked on
     // load (a context can come up "running" when the browser has previously
     // granted this origin autoplay), no statechange fires to start it, so it
     // needs kicking once here.
@@ -11274,14 +11177,8 @@
       // Play the arrival cue on enabling: the click is a user gesture, so this
       // doubles as both a preview of what you just turned on and the thing that
       // unblocks the AudioContext. No special handling needed for the resume -
-      // withAudio() waits for it. Ensuring the context exists FIRST matters: a
-      // context created directly inside a trusted click like this one usually
-      // starts "running" immediately rather than transitioning up from
-      // "suspended", so there is no statechange event to self-correct a stale
-      // "blocked" message - refreshSoundStatusMessage has to see the context
-      // (already running, in the common case) rather than find it missing.
-      if (playSounds) { getAudioCtx(); cueJoined(); }
-      refreshSoundStatusMessage();
+      // withAudio() waits for it.
+      if (playSounds) cueJoined();
       // Starts the keep-alive when switching on, tears it down when switching
       // off (no point holding the device awake for cues that won't play).
       updateKeepAlive();
@@ -11775,7 +11672,8 @@
     }
 
     unlockAdmin(); // reveal + wire the bot testing panel iff an admin key is stored
-    claimTabIdentity().then(connect);
+    setTrouble("connecting");
+    claimTabIdentity().then(recoverConnection);
   </script>
 </body>
 </html>

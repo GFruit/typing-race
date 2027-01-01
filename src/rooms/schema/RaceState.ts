@@ -138,8 +138,10 @@ export class RaceState extends Schema {
   @type("string") phase: string = "waiting";
 
   /**
-   * A countdown in seconds, reused for two different waits:
+   * A countdown in seconds, reused for different waits:
    *   - phase "countdown": time until the race starts.
+   *   - phase "racing": an estimate of the time until the next race (in a private
+   *     room: until this one ends), based on the slowest racer.
    *   - phase "finished": time until results clear and the next race can begin.
    * 0 otherwise.
    */

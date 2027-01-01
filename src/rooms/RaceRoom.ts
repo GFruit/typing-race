@@ -27,9 +27,8 @@
  *     it visibly decays if a racer stops typing instead of freezing.
  *
  * Step 4 scope (this file, added on top): results + auto next race.
- *   - The race ends (phase -> "finished") when every racer finishes, or when
- *     RACE_TIMEOUT_MS elapses, whichever comes first. Stragglers still
- *     typing at that point are ranked afterward, worst-progress last.
+ *   - The race ends (phase -> "finished") when every racer has finished. There's
+ *     no time limit: slow typists get to finish, idle ones are taken out (below).
  *   - `state.countdown` is reused to count down RESULTS_SECONDS while results
  *     are shown; when it hits 0 the room returns to "waiting" and
  *     immediately re-checks whether a new race can start right away (anyone
@@ -110,6 +109,7 @@ const GROUP_SEND_MS = 200;
 const SENDS_PER_RANKING = 5;
 
 const COUNTDOWN_SECONDS = 10;
+const ALONE_COUNTDOWN_SECONDS = 5; // nobody else here to wait for
 // A curated pool of racer avatars, used for two things: the random avatar
 // each player gets on join (see onJoin), and the quick-pick suggestions the
 // client shows in its picker. Players are NOT limited to this list - the
@@ -175,8 +175,9 @@ function isEmoji(s: string): boolean {
   return hasPictographic;
 }
 const RESULTS_SECONDS = 3;
-const RACE_TIMEOUT_MS = 60_000;
 const INACTIVITY_TIMEOUT_MS = 10_000;
+// What a racer is assumed to type at until their own speed says enough (see secondsToRaceEnd).
+const TYPICAL_WPM = 40;
 const CHAT_HISTORY_LIMIT = 50;
 const CHAT_MESSAGE_MAX_LENGTH = 200;
 // Reconnection grace windows (see onDrop). A tab close and a page refresh are
@@ -285,9 +286,8 @@ export class RaceRoom extends Room {
   state = new RaceState();
 
   // Ephemeral, server-only, NOT part of synchronized state.
-  private countdownTimer: Delayed | null = null; // pre-race countdown AND results countdown (mutually exclusive phases)
+  private countdownTimer: Delayed | null = null; // whatever drives state.countdown: one wait per phase, never two at once
   private wpmTicker: Delayed | null = null;
-  private raceTimeoutTimer: Delayed | null = null;
   // Admin testing bots (see the "spawnBots" handler). Server-only, per the
   // state-minimalism rule: bots are ordinary synced `Player` entries, but
   // "which players are simulated" and each one's target speed are bookkeeping
@@ -306,6 +306,7 @@ export class RaceRoom extends Room {
   // it is synced (it only changes server-side sweep behaviour).
   private afkKickDisabled = false;
   private raceStartedAt = 0;
+  private estimateWaits = 0; // seconds in a row tickRaceEstimate has stood still
   private correctCharsBySession = new Map<string, number>();
   private lastActivityBySession = new Map<string, number>();
   private nextPlace = 1;
@@ -792,16 +793,12 @@ export class RaceRoom extends Room {
    * Runs every 500ms while a race is live. Recomputes wpm for every
    * still-racing, not-yet-finished racer using their last-known
    * correct-character count. This is what makes wpm visibly tick (and decay
-   * if someone stops typing) instead of only updating per keystroke. Also
-   * ticks `state.countdown` down as a race-timeout display (see RACE_TIMEOUT_MS),
-   * and takes anyone idle for INACTIVITY_TIMEOUT_MS out of the race.
+   * if someone stops typing) instead of only updating per keystroke. Also takes
+   * anyone idle for INACTIVITY_TIMEOUT_MS out of the race.
    */
   private tickRace() {
     const now = Date.now();
-    const remainingMs = RACE_TIMEOUT_MS - (now - this.raceStartedAt);
-    this.state.countdown = Math.max(0, Math.ceil(remainingMs / 1000));
-
-    const idlePlayers: Player[] = [];
+    const idlePlayers = new Map<string, Player>();
     this.state.players.forEach((p, sessionId) => {
       if (p.status !== "racing" || p.finished) return;
       // Bots' wpm/progress/finish are owned entirely by tickBots(); leaving
@@ -816,20 +813,23 @@ export class RaceRoom extends Room {
       if (this.afkKickDisabled) return;
       const lastActivity = this.lastActivityBySession.get(sessionId) ?? this.raceStartedAt;
       if (now - lastActivity >= INACTIVITY_TIMEOUT_MS) {
-        idlePlayers.push(p);
+        idlePlayers.set(sessionId, p);
       }
     });
 
-    if (idlePlayers.length === 0) return;
+    if (idlePlayers.size === 0) return;
 
     // In the lobby, the same effect as clicking Spectate themselves. In a private
     // room they sit out only this race, so a viewer who looks away for a moment
     // isn't out for the rest of the stream. Plus the `afk` tag so
     // clients keep their leaderboard row in place. Applied after the forEach
     // above (not during) to avoid mutating the map while iterating it.
-    for (const p of idlePlayers) {
+    for (const [sessionId, p] of idlePlayers) {
       p.status = this.isPrivate ? "queued" : "watching";
       p.afk = true;
+      // Said directly: if they were the last racer, `afk` is cleared again below
+      // before it's ever synced. Undefined if their connection had dropped.
+      this.clients.find((c) => c.sessionId === sessionId)?.send("idle");
     }
     if (this.countRacers() === 0) {
       this.resetToWaiting();
@@ -838,6 +838,45 @@ export class RaceRoom extends Room {
       // only holdouts, so the race is effectively over now.
       this.endRace();
     }
+  }
+
+  /** How long the slowest racer still needs, going by their speed so far. */
+  private secondsToRaceEnd(): number {
+    let longest = 0;
+    this.state.players.forEach((p, sessionId) => {
+      if (p.status !== "racing" || p.finished) return;
+      const chars = this.correctCharsBySession.get(sessionId) ?? 0;
+      // Up to their last keystroke, so a short break doesn't count as typing slowly.
+      const typedFor = ((this.lastActivityBySession.get(sessionId) ?? this.raceStartedAt) - this.raceStartedAt) / 1000;
+      // The first seconds say little about someone's speed, so they're mixed with a few
+      // seconds at a typical one. That fades out over 8 seconds.
+      const assumed = Math.max(0, 5 * (1 - typedFor / 8));
+      const charsPerSecond = (chars + assumed * (TYPICAL_WPM * 5) / 60) / (typedFor + assumed);
+      longest = Math.max(longest, (this.state.quote.length - chars) / Math.max(charsPerSecond, 0.1));
+    });
+    return longest;
+  }
+
+  /**
+   * Once a second during a race: the estimated time to the next one or, in a private
+   * room (where the host decides that), to the end of this one. Counts down like a
+   * clock: it waits or skips a second to follow the estimate, and only jumps when
+   * that's far off or it would otherwise stand still for long.
+   */
+  private tickRaceEstimate() {
+    const resultsSeconds = this.isPrivate ? 0 : RESULTS_SECONDS;
+    const estimate = Math.round(this.secondsToRaceEnd()) + resultsSeconds;
+    const next = this.state.countdown - 1;
+    const off = estimate - next;
+    this.estimateWaits = off >= 2 ? this.estimateWaits + 1 : 0;
+    const jump = Math.abs(off) > Math.max(4, estimate * 0.25) || this.estimateWaits > 3;
+    if (jump) this.estimateWaits = 0;
+    const shown =
+      jump ? estimate :
+      off >= 2 ? next + 1 :
+      off <= -2 ? next - 1 : next;
+    // The race is still on, so never below where the results take over.
+    this.state.countdown = Math.max(shown, resultsSeconds + 1);
   }
 
   /**
@@ -1060,7 +1099,6 @@ export class RaceRoom extends Room {
   onDispose() {
     this.countdownTimer?.clear();
     this.wpmTicker?.clear();
-    this.raceTimeoutTimer?.clear();
     this.botTicker?.clear();
     this.groupTimer?.clear();
     RaceRoom.open.delete(this.roomId);
@@ -1122,8 +1160,7 @@ export class RaceRoom extends Room {
       // A racer leaving or bailing to spectate mid-race can leave everyone who's STILL in the race already finished.
       // Without this, endRace() would only ever fire from the last finisher's
       // own typeProgress (which already happened, back when this now-departed
-      // racer was still going) or the full RACE_TIMEOUT_MS - so the finishers
-      // would sit stuck on "Race in progress" for up to a minute. Mirrors the
+      // racer was still going) - so the race would never end. Mirrors the
       // same all-finished check tickRace() already does after AFK removals.
       // racerCount > 0 here (the === 0 case is handled just above), so this is
       // genuinely "all REMAINING racers are done", not the empty-race case.
@@ -1177,7 +1214,7 @@ export class RaceRoom extends Room {
 
   private startCountdown() {
     this.state.phase = "countdown";
-    this.state.countdown = COUNTDOWN_SECONDS;
+    this.state.countdown = this.state.players.size === 1 ? ALONE_COUNTDOWN_SECONDS : COUNTDOWN_SECONDS;
     // `state.quote` was already picked (room creation or the last
     // resetToWaiting()) and has been previewable during "waiting"; keep the
     // same one through the countdown and into the race.
@@ -1221,8 +1258,6 @@ export class RaceRoom extends Room {
     this.countdownTimer = null;
     this.wpmTicker?.clear();
     this.wpmTicker = null;
-    this.raceTimeoutTimer?.clear();
-    this.raceTimeoutTimer = null;
     this.botTicker?.clear();
     this.botTicker = null;
     this.groupTimer?.clear();
@@ -1260,8 +1295,6 @@ export class RaceRoom extends Room {
 
   private startRace() {
     this.countdownTimer?.clear();
-    this.countdownTimer = null;
-    this.state.countdown = Math.ceil(RACE_TIMEOUT_MS / 1000);
     // `state.quote` has been set (and previewable) since "waiting"; keep the
     // same one for the actual race.
     this.state.phase = "racing";
@@ -1280,11 +1313,11 @@ export class RaceRoom extends Room {
       }
     });
 
+    this.tickRaceEstimate();
+    this.countdownTimer = this.clock.setInterval(() => this.tickRaceEstimate(), 1000);
+
     this.wpmTicker?.clear();
     this.wpmTicker = this.clock.setInterval(() => this.tickRace(), 500);
-
-    this.raceTimeoutTimer?.clear();
-    this.raceTimeoutTimer = this.clock.setTimeout(() => this.endRace(), RACE_TIMEOUT_MS);
 
     // Drive any spawned bots' typing for the duration of this race (see
     // tickBots). Faster than the wpm ticker so their progress bars move
@@ -1308,31 +1341,18 @@ export class RaceRoom extends Room {
   }
 
   /**
-   * Ends the current race, either because everyone finished or because
-   * RACE_TIMEOUT_MS ran out. Anyone still racing but not finished gets
-   * ranked afterward, worst-progress last, so every racer ends up with a
-   * place. Then shows results for RESULTS_SECONDS before auto-continuing.
+   * Ends the current race, once everyone in it has finished. Then shows results
+   * for RESULTS_SECONDS before auto-continuing.
    */
   private endRace() {
-    this.raceTimeoutTimer?.clear();
-    this.raceTimeoutTimer = null;
+    this.countdownTimer?.clear();
+    this.countdownTimer = null;
     this.wpmTicker?.clear();
     this.wpmTicker = null;
     this.botTicker?.clear();
     this.botTicker = null;
     this.groupTimer?.clear();
     this.groupTimer = null;
-
-    const stragglers: Player[] = [];
-    this.state.players.forEach((p, sessionId) => {
-      if (p.status !== "racing" || p.finished) return;
-      if (this.state.bigRace) this.syncStats(sessionId, p);
-      stragglers.push(p);
-    });
-    stragglers.sort((a, b) => b.progress - a.progress);
-    for (const p of stragglers) {
-      p.place = this.nextPlace++;
-    }
 
     this.state.phase = "finished";
     this.state.countdown = 0;

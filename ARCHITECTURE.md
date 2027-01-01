@@ -31,7 +31,8 @@ race state and stats; clients only send *intents* (e.g. "I want to race",
 │     └─ schema/
 │        └─ RaceState.ts   the SYNCHRONIZED state (players, phase)
 └─ client/
-   └─ index.html       the whole client for now (HTML + CSS + JS in one file)
+   ├─ index.html       the whole client for now (HTML + CSS + JS in one file)
+   └─ preview.png      the picture shown with a shared link
 ```
 
 ## Core model
@@ -54,9 +55,10 @@ race state and stats; clients only send *intents* (e.g. "I want to race",
     for everyone else (`"setChat"`, `RaceState.chatOff`).
 - **RaceState** (the synchronized state, in `schema/RaceState.ts`):
   - `phase: string`, room lifecycle: `"waiting" | "countdown" | "racing" | "finished"`.
-  - `countdown: number`, reused for two waits: seconds until the race starts
-    while `phase === "countdown"`, and seconds until the next race while
-    `phase === "finished"`. 0 otherwise.
+  - `countdown: number`, reused for different waits: seconds until the race starts
+    while `phase === "countdown"`, seconds until the next race while
+    `phase === "finished"`, and an estimate of that while `phase === "racing"` (in a
+    private room: until the race ends). 0 otherwise.
   - `quote: string`, the text for the *upcoming* race. Always populated: picked
     on room creation and again every time the room settles back to `"waiting"`,
     so it's previewable well before anyone queues, and carried unchanged
@@ -101,11 +103,10 @@ race state and stats; clients only send *intents* (e.g. "I want to race",
     `"racing"` (and in the results) until this one is over.
   - `progress: number`, 0..1 fraction of the quote typed correctly so far.
   - `wpm: number`, live words-per-minute, server-computed.
-  - `finished: boolean`, true once `progress` reaches 1. False for stragglers
-    ranked by timeout (DNF); see Step 4 below.
+  - `finished: boolean`, true once `progress` reaches 1. A race has no time
+    limit: it ends once everyone still in it has finished.
   - `place: number`, final standing (1 = first, ...), 0 until ranked. Assigned
-    in finish order; racers still going when the race times out are ranked
-    afterward by progress.
+    in finish order.
   - `slotOrder: number`, a per-room counter stamped on opting in; 0 = never
     has. Deliberately NOT cleared on the way back to `"watching"`, so an AFK
     dropout's leaderboard row keeps its position. Clients order both the sidebar
@@ -4335,3 +4336,24 @@ The scaffold may instead generate the older `@colyseus/tools` style with
 - 2027-01-01: Fixed: changing your emoji or name while your lobby results are up now shows on the tracks too. Client-only.
 - 2027-01-01: Changing your name or emoji also updates your older chat messages and announcements ("X joined the lobby"), for
   everyone. Messages of players who left keep the last name and emoji they had.
+- 2027-01-01: Races have no time limit anymore (user decision): 60 seconds cut slow typists off, and idle players are taken
+  out after 10 seconds anyway. The clock and "DNF" are gone with it; people watching see "Race in progress" instead.
+- 2027-01-01: The countdown is 5 seconds instead of 10 if nobody else is there.
+- 2027-01-01: Short messages pop up over the race view (`#toast`, `showToast`): why you're out after going idle (the server's
+  `"idle"` message), and connection trouble that lasts over 1.5 seconds. The chat no longer has status lines ("Connected.",
+  "Sound is blocked..."): nothing is said while all is well (user preference).
+- 2027-01-01: A lost connection is retried until it's back. Before, a page that failed to connect needed a reload. Client-only.
+- 2027-01-01: "Spectate" is called "Leave race" from the countdown on. On results and while waiting for a host it's still
+  "Spectate". Space or Enter after clicking Play no longer presses it again. Client-only.
+- 2027-01-01: Phones held sideways show just the WPM and the text while the keyboard is up (`data-kb-tight`). Checked with a
+  simulated keyboard only. Client-only.
+- 2027-01-01: The chat survives a refresh (`typingRace.chatLog`, per tab and room), and stays at the newest message when a
+  desktop window gets shorter. Client-only.
+- 2027-01-01: On phones in a private room, your last word no longer stays in the typing box after you finish, and "Tap
+  anywhere to type" waits until the host has started. "Next race in" is in the top right corner on compact layouts, as the
+  winner's crown covered it. Client-only.
+- 2027-01-01: Shared links have a preview (title, text and `client/preview.png`); room links say "You're invited to a typing
+  race". The picture's address comes from Render's `RENDER_EXTERNAL_URL`.
+- 2027-01-01: People watching a race see "Next race in ~15" instead of "Race in progress" (in a private room "Race ends in
+  ~15", as the host decides when the next one starts). The server estimates it from how long the slowest racer still needs at
+  their speed so far (`tickRaceEstimate`), and sends it in `countdown`.
