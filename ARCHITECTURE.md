@@ -108,6 +108,8 @@ race state and stats; clients only send *intents* (e.g. "I want to race",
     limit: it ends once everyone still in it has finished.
   - `place: number`, final standing (1 = first, ...), 0 until ranked. Assigned
     in finish order.
+  - `wins: number`, races won in this room since the tab opened. Racing alone doesn't
+    count. Kept on the server by `publicId`, so a refresh doesn't reset it.
   - `slotOrder: number`, a per-room counter stamped on opting in; 0 = never
     has. Deliberately NOT cleared on the way back to `"watching"`, so an AFK
     dropout's leaderboard row keeps its position. Clients order both the sidebar
@@ -4364,3 +4366,24 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   later ones. Now each is given up after 3 seconds (longer after every failure) and retried at least every 5. The Colyseus
   library's own reconnecting is off; `recoverConnection` is the only one. You keep your session and typed text if you're back
   within 20 seconds. The page also pings the server every 2 seconds, as a dead connection can look open for minutes.
+- 2027-01-01: The number of racers sits right after "Racers", like the one after "Watching". Client-only.
+- 2027-01-01: A crown and a number after a player's name, among the racers and those watching, show how many races they've won
+  this visit (`Player.wins`). Nothing for zero.
+- 2027-01-01: "Start race" and "Next race" are level with your place and WPM at every window size. Below 1150px they used to sit
+  12px lower, to stay clear of "Spectate". Client-only.
+- 2027-01-01: In races with more than 10 racers, if the sidebar has no room for the top 3 plus the people around you, it lists just
+  the top 3 and you (below the dashed line), instead of rows cut off halfway. Client-only.
+- 2027-01-01: In races with more than 10 racers, the sidebar lists everyone in the results, and during the race if you're
+  watching (was: the top 10), scrolling if needed. Your own row stays in view. Whenever the racer list scrolls, it shows whole
+  rows only. Watchers get the full list once a second, to keep big races light.
+- 2027-01-01: Your live rank is just "26th" (was "26th of 30"), left of your WPM in grey. When you finish, the place key appears
+  around it. Client-only.
+- 2027-01-01: The hover box around your name in the header is only as wide as the name, also for short names. Client-only.
+- 2027-01-01: Less lag in races with many players: on a browser slowed down 4x, 30 racers with live carets run at 2 to 3 times the
+  frame rate. Whatever moves during a race now does so by `transform`; `left` and `width` laid out the
+  page on every frame. Server updates are drawn at most once per frame (`queueRender`). Client-only.
+- 2027-01-01: Your live rank shows from the start of the race instead of after 4 seconds. Client-only.
+- 2027-01-01: Fixed: when you were first, the racer list couldn't be scrolled to its top, so your row covered the second. Client-only.
+- 2027-01-01: The field for editing your name in the header is exactly as big as the hover box. Client-only.
+- 2027-01-01: "Show racers on text" shows everyone's live caret in races of up to 30 racers, from the start (was: only 5 rivals above
+  10 racers). Above 30 it's still the rivals: all of them would cover the text and lag on slow devices. Client-only.

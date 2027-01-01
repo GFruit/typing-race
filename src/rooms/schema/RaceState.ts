@@ -54,6 +54,9 @@ export class Player extends Schema {
    */
   @type("number") place: number = 0;
 
+  /** Races won since this tab opened, in this room. Against someone: racing alone doesn't count. */
+  @type("number") wins: number = 0;
+
   /**
    * True if the server took this player out of the race for going idle: to
    * "watching" in the lobby, to "queued" in a private room (see RaceRoom's INACTIVITY_TIMEOUT_MS). Reset false at the start

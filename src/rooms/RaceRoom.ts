@@ -94,7 +94,7 @@ import { Delayed } from "@colyseus/timer";
 import { RaceState, Player, ChatMessage } from "./schema/RaceState";
 import { Encoder } from "@colyseus/schema";
 import { QUOTES } from "./quotes";
-import { pickGroup, pickRivals } from "./raceGroup";
+import { pickGroup, pickRivals, TOP_COUNT } from "./raceGroup";
 
 // Room for the full state of a room with hundreds of players (the default is 8 KB).
 Encoder.BUFFER_SIZE = 64 * 1024;
@@ -300,6 +300,9 @@ export class RaceRoom extends Room {
   private correctCharsBySession = new Map<string, number>();
   private lastActivityBySession = new Map<string, number>();
   private nextPlace = 1;
+  private contested = false; // did this race start with more than one racer?
+  // Player.wins by publicId, so they survive a refresh or a lost connection.
+  private winsByPlayer = new Map<string, number>();
   // Grouped races only: who is where, and which racers each session is shown.
   private groupTimer: Delayed | null = null;
   private groupSends = 0;
@@ -674,6 +677,7 @@ export class RaceRoom extends Room {
     this.state.players.delete(sessionId);
     this.botSessions.delete(sessionId);
     this.botSim.delete(sessionId);
+    this.winsByPlayer.delete(sessionId); // a bot's publicId is its sessionId
     this.correctCharsBySession.delete(sessionId);
     this.lastActivityBySession.delete(sessionId);
   }
@@ -704,6 +708,10 @@ export class RaceRoom extends Room {
     if (done) {
       player.finished = true;
       player.place = this.nextPlace++;
+      if (player.place === 1 && this.contested) {
+        player.wins++;
+        this.winsByPlayer.set(player.publicId, player.wins);
+      }
     }
     return done;
   }
@@ -717,13 +725,15 @@ export class RaceRoom extends Room {
 
   /**
    * Grouped races: tells every client which racers to list and who its rivals are
-   * (see raceGroup.ts), with their live numbers.
+   * (see raceGroup.ts), with their live numbers. People watching list everyone, so
+   * they only get that list once per ranking.
    */
   private sendGroups() {
     const players = this.state.players;
     const rivalsReady = Date.now() - this.raceStartedAt >= RIVALS_AFTER_MS;
     const charsOf = (id: string) => this.correctCharsBySession.get(id) ?? 0;
-    if (this.groupSends++ % SENDS_PER_RANKING === 0) this.rankRacers();
+    const ranked = this.groupSends++ % SENDS_PER_RANKING === 0;
+    if (ranked) this.rankRacers();
 
     const rows = new Map<string, [string, number, number, number]>();
     const rowOf = (id: string) => {
@@ -738,6 +748,7 @@ export class RaceRoom extends Room {
     };
     for (const client of this.clients) {
       let group = this.groupBySession.get(client.sessionId);
+      const sendList = ranked || !group || this.rankBySession.has(client.sessionId);
       if (!group) {
         group = pickGroup(client.sessionId, this.raceOrder, this.rankBySession);
         this.groupBySession.set(client.sessionId, group);
@@ -747,10 +758,12 @@ export class RaceRoom extends Room {
         rivals = pickRivals(client.sessionId, this.raceOrder, charsOf);
         this.rivalsBySession.set(client.sessionId, rivals);
       }
-      const listed = group.map(rowOf).filter(Boolean);
-      const others = rivals.filter((id) => !group.includes(id)).map(rowOf).filter(Boolean);
-      // The first `listed` rows are the ones for the list.
-      client.send("group", { quoteId: this.state.quoteId, rows: [...listed, ...others], listed: listed.length, rivals });
+      const list = sendList ? group : [];
+      const listed = list.map(rowOf).filter(Boolean);
+      const others = [...new Set([...this.raceOrder.slice(0, TOP_COUNT), ...rivals])]
+        .filter((id) => !list.includes(id)).map(rowOf).filter(Boolean);
+      // The first `listed` rows are the ones for the list; null = no change to it.
+      client.send("group", { quoteId: this.state.quoteId, rows: [...listed, ...others], listed: sendList ? listed.length : null, rivals });
     }
   }
 
@@ -981,6 +994,7 @@ export class RaceRoom extends Room {
     // Anyone who knew a tab's clientId could take over its place (see below), so
     // only a hash is shared. Without one, any unique id will do.
     player.publicId = publicIdFor(options?.clientId ? String(options.clientId) : randomBytes(16).toString("hex"));
+    player.wins = this.winsByPlayer.get(player.publicId) ?? 0;
     // In the lobby everyone arrives as a spectator (Player.status's default); in
     // a private room everyone arrives as a racer.
     if (this.isPrivate) this.optIn(player);
@@ -1287,6 +1301,7 @@ export class RaceRoom extends Room {
     this.correctCharsBySession.clear();
     this.lastActivityBySession.clear();
     this.nextPlace = 1;
+    this.contested = this.countRacers() > 1;
 
     this.state.players.forEach((p) => {
       if (p.status === "racing") {

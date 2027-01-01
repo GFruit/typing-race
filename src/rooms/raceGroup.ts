@@ -2,14 +2,13 @@
  * raceGroup.ts: who a player gets to see in a race with more than a few racers.
  *
  * Nobody can follow everyone, and seeing only the leaders makes an average typist
- * feel slow. So the list shows racers the top 3 plus the people around them (just
- * the leaders if they're watching), and the text shows the live carets of a few
+ * feel slow. So the list shows racers the top 3 plus the people around them
+ * (everyone if they're watching), and the text shows the live carets of a few
  * rivals who type at their speed.
  */
 export const RIVAL_COUNT = 5;
 export const TOP_COUNT = 3;        // leaders every racer sees
 export const GROUP_SIZE = 8;       // a racer's group, themselves included
-export const WATCHER_GROUP_SIZE = 10;
 // Someone near you stays in your group while they're within this many places, so
 // it doesn't change with every overtake.
 const KEEP_WITHIN = 6;
@@ -21,7 +20,7 @@ const KEEP_PER_SIDE = 3;
  */
 export function pickGroup(id: string, order: string[], rankOf: Map<string, number>, previous: string[] = []): string[] {
   const mine = rankOf.get(id);
-  if (mine === undefined) return order.slice(0, WATCHER_GROUP_SIZE);
+  if (mine === undefined) return order;
 
   const group = new Set([id, ...order.slice(0, TOP_COUNT)]);
   let ahead = 0, behind = 0;

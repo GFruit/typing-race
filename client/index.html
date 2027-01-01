@@ -469,7 +469,6 @@
       cursor: pointer; color: var(--c-ink); font-size: 13px; font-weight: 600;
       padding: 4px 8px; border-radius: 8px; border: 1px solid transparent;
       overflow: hidden; text-overflow: ellipsis; white-space: pre;
-      min-width: 56px; /* room to edit a very short name */
     }
     #usernameInput {
       display: none; position: absolute; inset: 0; width: 100%; margin: 0;
@@ -1053,11 +1052,8 @@
     @keyframes place-in { from { transform: scale(.3); opacity: 0; } }
     @keyframes crown-in { from { transform: translateY(-.7em) rotate(-18deg); opacity: 0; } }
 
-    /* My live rank during a grouped race. Takes no width either. */
-    #bigReadout .readout-number[data-rank]::after {
-      content: attr(data-rank); display: inline-block; width: 110px; margin: 0 -120px 0 10px; text-align: left;
-      font-size: 15px; font-weight: 650; opacity: .65;
-    }
+    /* During a grouped race, my rank so far: the same, without the key. */
+    #myPlace[data-live="1"] .place { background: none; box-shadow: none; color: inherit; opacity: .55; animation: none; }
     #bigReadout[data-mode="countdown"] .readout-number { color: var(--c-count); }
     /* An estimate ("~15"). Out of the flow, so the number doesn't move when it turns exact. */
     #bigReadout[data-about="1"] .readout-number::before {
@@ -1116,6 +1112,7 @@
        .racer-track (14px) so it reads at the same scale as "All tracks". */
     #sharedTrack {
       display: none; position: relative; width: 100%; height: 14px;
+      container-type: inline-size; /* its width is the unit the racers move in, see .shared-pos */
     }
     #leaderboard[data-mode="shared"] #sharedTrack { display: block; }
     /* Match "All tracks", which simply renders no rows when there's no one to
@@ -1157,8 +1154,12 @@
        names - with everyone on one track there's no clean place to put them.
        Overlapping carets (same/near progress) simply stack by z-index rather
        than offsetting vertically - see fillSharedTrack for the ordering. */
+    /* Everything that moves during a race moves by `transform`: gliding along with
+       `left` or `width` makes the browser lay out the page again on every frame,
+       which with 30 racers was most of the work. */
+    .shared-pos { position: absolute; top: 0; bottom: 0; left: 0; width: 0; }
     .shared-caret {
-      position: absolute; top: 0; bottom: 0; width: 4px; border-radius: 4px;
+      position: absolute; top: 0; bottom: 0; left: 0; width: 4px; border-radius: 4px;
       background: var(--c-accent); transform: translateX(-50%);
       /* No transition - see #sharedTrackFill: my own caret and the track fill
          must snap in lockstep, and any independent smoothing on this one
@@ -1174,8 +1175,7 @@
     /* A shadow on every moving emoji halves the frame rate with 100 racers. */
     #sharedTrack[data-crowded="1"] .shared-caret-emoji { filter: none; }
     /* "Emoji" marker variant (Settings > Racer markers): drop the caret bar and
-       sit the emoji directly ON the track instead of on a lollipop above it. The
-       .shared-caret element still positions by progress% (its left), so only the
+       sit the emoji directly ON the track instead of on a lollipop above it. Only the
        bar is hidden and the emoji recentered onto the track. fillSharedTrack sets
        a per-racer bar color inline, so hiding it here needs !important. */
     #sharedTrack[data-marker="emoji"] .shared-caret { background: transparent !important; }
@@ -1202,16 +1202,16 @@
        without being clipped by the track's own overflow:hidden - that clip
        exists to keep the fill inside the rounded track. position:relative
        anchors the absolutely-positioned emoji to the track's width. */
-    .racer-track-wrap { position: relative; }
+    .racer-track-wrap { position: relative; container-type: inline-size; }
     .racer-track { background: rgba(var(--k-rail), var(--rail-alpha, 1)); border-radius: 4px; height: 14px; overflow: hidden; }
-    /* The width/left MOVEMENT transitions live under the [data-smooth-carets]
+    /* The MOVEMENT transitions live under the [data-smooth-carets]
        gate below (the "Smooth motion" setting) rather than here, so turning the
        setting off snaps these the same way the shared track and quote caret do.
        Only the label cross-fade (opacity) stays unconditional - see .racer-name. */
-    .racer-fill { background: var(--c-accent); height: 100%; border-radius: 4px; }
+    .racer-fill { background: var(--c-accent); height: 100%; border-radius: 4px; transform: translateX(-100%); }
     .racer-fill.finished { background: var(--c-info); }
     /* The avatar IS the racer, sitting right at the front of its own colored
-       trail. Its `left` is set per-render to the exact progress point (see
+       trail. `--at` is set per-render to the exact progress point (see
        fillLeaderboard) and the translate centers the glyph on that point,
        both horizontally and vertically - so the fill (which ends at that same
        point) connects straight into the emoji with no gap, reading as the
@@ -1226,9 +1226,9 @@
       /* Emoji glyphs render a little below their line-box center (font
          baseline metrics), so a plain -50% leaves them sitting low on the
          track; the extra -2px nudges the glyph back to the true center. */
-      transform: translate(-50%, calc(-50% - 2px));
+      transform: translate(calc(var(--at, 0) * 1cqw - 50%), calc(-50% - 2px));
       /* opacity: see .racer-name - only mode "swap"'s label cross-fade uses it.
-         The `left` MOVEMENT transition is gated by [data-smooth-carets] below; the
+         The MOVEMENT transition is gated by [data-smooth-carets] below; the
          opacity one stays here so the swap cross-fade works regardless. */
       transition: opacity .15s ease;
       pointer-events: none; user-select: none;
@@ -1286,7 +1286,7 @@
     #ghostScroll { position: absolute; top: var(--ghost-room, 0px); left: 0; right: 0; bottom: 0; pointer-events: none; z-index: 3; }
     #ghostLayer { position: absolute; inset: 0; pointer-events: none; }
     .ghost-caret {
-      position: absolute; width: 2px; border-radius: 2px; background: var(--c-info);
+      position: absolute; left: 0; top: 0; width: 2px; border-radius: 2px; background: var(--c-info);
       /* Movement transition is gated by [data-smooth-carets] below. It only ever
          fires because renderGhostCarets now REUSES one element per racer (keyed
          by sessionId) and moves it, rather than rebuilding the layer each frame -
@@ -1299,12 +1299,12 @@
        and the box-shadow is suppressed only while smooth mode is active (see the
        gate below). Mirrors .ghost-caret's look so my caret and the pack match. */
     #selfCaret {
-      position: absolute; width: 2px; border-radius: 2px; background: var(--c-accent);
+      position: absolute; left: 0; top: 0; width: 2px; border-radius: 2px; background: var(--c-accent);
       display: none; pointer-events: none; z-index: 1;
     }
     @keyframes self-caret-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
     #selfCaret.blinking { animation: self-caret-blink 1s step-end infinite; }
-    /* My rivals are only picked a few seconds in (see forEachCaretRacer). */
+    /* Rivals are only picked a few seconds in (see forEachCaretRacer). */
     .ghost-caret { animation: ghost-in .4s ease-out; }
     @keyframes ghost-in { from { opacity: 0; } }
     .ghost-caret-emoji {
@@ -1363,7 +1363,7 @@
        overlay instead of the per-character box-shadow; when off, everything
        snaps to its new position each frame - the original behaviour for the
        shared track and quote caret, and now matched by the per-racer tracks and
-       ghost carets too. Only movement (width/left/top/transform) is gated;
+       ghost carets too. Only movement is gated;
        label cross-fades and blinking are untouched. */
     /* Everything driven by the SERVER (other racers' progress and carets)
        updates in discrete steps - bots every ~200ms, humans per keystroke. A
@@ -1371,18 +1371,18 @@
        move-pause-move. Matching the duration to the step and easing LINEAR keeps
        the marker still gliding when the next value lands, so the motion is
        continuous rather than stuttered. */
-    html[data-smooth-carets="1"] .racer-fill { transition: width .2s linear; }
-    html[data-smooth-carets="1"] .racer-emoji { transition: left .2s linear, opacity .15s ease; }
-    html[data-smooth-carets="1"] .ghost-caret { transition: left .2s linear, top .2s linear; }
-    /* The shared fill (scaleX) and my own caret on it (left%) both interpolate
+    html[data-smooth-carets="1"] .racer-fill { transition: transform .2s linear; }
+    html[data-smooth-carets="1"] .racer-emoji { transition: transform .2s linear, opacity .15s ease; }
+    html[data-smooth-carets="1"] .ghost-caret { transition: transform .2s linear; }
+    /* The shared fill (scaleX) and my own caret on it both interpolate
        linearly in progress under an identical transition, so they stay
        pixel-locked while animating - the same reason the CSS previously snapped
        both was to avoid two MISMATCHED transitions drifting apart. */
     html[data-smooth-carets="1"] #sharedTrackFill { transition: transform .2s linear; }
-    html[data-smooth-carets="1"] .shared-caret { transition: left .2s linear; }
+    html[data-smooth-carets="1"] .shared-pos { transition: transform .2s linear; }
     /* My own quote caret is driven by LOCAL keystrokes (no round-trip), so a
        short ease-out gives a responsive trailing glide without feeling laggy. */
-    html[data-smooth-carets="1"] #selfCaret { transition: left .11s ease-out, top .11s ease-out; }
+    html[data-smooth-carets="1"] #selfCaret { transition: transform .11s ease-out; }
     html[data-smooth-carets="1"] #selfCaret.on { display: block; }
     /* A system reduced-motion request wins: snap everything, matching how the
        "Slide" leaderboard order already bows out under reduced motion. */
@@ -1391,7 +1391,7 @@
       html[data-smooth-carets="1"] .racer-emoji,
       html[data-smooth-carets="1"] .ghost-caret,
       html[data-smooth-carets="1"] #sharedTrackFill,
-      html[data-smooth-carets="1"] .shared-caret,
+      html[data-smooth-carets="1"] .shared-pos,
       html[data-smooth-carets="1"] #selfCaret { transition: none; }
     }
     /* Mirrors whatever's selected in the input box (e.g. Ctrl+A) onto the
@@ -1613,8 +1613,12 @@
       #myPlace { right: calc(50% + 46px); }
     }
     @media (max-width: 1150px) {
-      /* Lower, clear of "Spectate". */
-      #statusSlot .btn[data-state="again"] { left: calc(50% + 62px); min-width: 0; padding: 9px 14px; font-size: 15px; transform: translateY(12px); }
+      #statusSlot .btn[data-state="again"] { left: calc(50% + 62px); min-width: 0; padding: 9px 14px; font-size: 15px; }
+    }
+    /* The narrowest windows with a sidebar: a bit smaller and closer, clear of "Spectate". */
+    @media (min-width: 821px) and (max-width: 880px) {
+      #myPlace { right: calc(50% + 46px); }
+      #statusSlot .btn[data-state="again"] { left: calc(50% + 46px); padding: 9px 10px; font-size: 14px; }
     }
 
     /* The sidebar's top row: the room link, plus whichever icon buttons the sheet
@@ -1672,13 +1676,10 @@
       #statusSlot[data-cta="row"] > #hostStart:not([hidden]) { position: absolute; left: calc(50% + 110px); }
     }
     @media (min-height: 296px) and (max-width: 1150px) {
-      #statusSlot[data-cta="row"] > #hostStart:not([hidden]) { left: calc(50% + 62px); transform: translateY(12px); }
+      #statusSlot[data-cta="row"] > #hostStart:not([hidden]) { left: calc(50% + 62px); }
       #statusSlot[data-cta="row"] #hostStartBtn { min-width: 0; padding: 9px 14px; font-size: 15px; }
     }
-    @media (min-height: 296px) and (max-width: 820px), (min-height: 296px) and (max-height: 450px) and (pointer: coarse) {
-      #statusSlot[data-cta="row"] > #hostStart:not([hidden]) { transform: none; } /* no "Spectate" in the corner */
-    }
-    @media (min-height: 296px) and (max-width: 400px) {
+    @media (min-height: 296px) and (max-width: 400px), (min-height: 296px) and (min-width: 821px) and (max-width: 880px) {
       #statusSlot[data-cta="row"] > #hostStart:not([hidden]) { left: calc(50% + 46px); }
       #statusSlot[data-cta="row"] #hostStartBtn { padding: 9px 10px; font-size: 14px; }
     }
@@ -1732,8 +1733,15 @@
     .roster > * { flex-shrink: 0; }
     /* Reaches the sidebar's left edge, so my row's highlight can start left of the
        names. */
-    #racersList { flex-shrink: 1; min-height: 0; overflow-y: auto; margin-left: -16px; }
+    #racersList {
+      flex-shrink: 1; min-height: 0; overflow-y: auto; margin-left: -16px;
+      /* While it scrolls: always whole rows, never one cut off (see syncSidebarDensity). */
+      max-height: var(--whole-rows, none); scroll-snap-type: y mandatory; overflow-anchor: none;
+    }
     #racersList li { padding-left: 16px; }
+    #racersList li:not(.me) { scroll-snap-align: start; }
+    /* My own row sticks, so it can't be one. This lets the list rest at its top if I'm first. */
+    #racersList::before { content: ""; display: block; height: 0; scroll-snap-align: start; }
     /* My own row sticks to the nearer edge while the list is scrolled past it,
        so it's always on screen. Opaque and lifted, since other rows pass behind
        it (light-theme names are filtered, which would paint them on top). */
@@ -1742,10 +1750,9 @@
       content: ""; position: absolute; inset: 0 8px; z-index: -1;
       border-radius: 6px; background: rgba(255, 255, 255, .09);
     }
-    #racersList li.me.rank-gap::before { top: 7px; } /* below the divider */
-    /* Shared by both roster groups and the chat: an uppercase label on the
-       left, an optional count on the right. One declaration so the three
-       headers can't drift apart. */
+    #racersList li.me.rank-gap::before, .roster[data-density="3"] #racersList li.me-gap::before { top: 7px; } /* below the divider */
+    /* Shared by both roster groups and the chat: an uppercase label, with the
+       count right after it. One declaration so the three headers can't drift apart. */
     .section-header {
       display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
       padding-right: 16px; margin-bottom: 6px;
@@ -1779,13 +1786,25 @@
        crowded lobby or the user zooming the page in - the Watching list gives
        way before the racers have to scroll. syncSidebarDensity() sets
        data-density on .roster: the Watching list shrinks (tier 1), then
-       collapses to just its "Watching N" header count (tier 2). */
+       collapses to just its "Watching N" header count (tier 2). After that the
+       list of a grouped race drops the people around me (tier 3). */
     .roster[data-density="1"] .spectators { max-height: 57px; } /* ~2 rows */
-    .roster[data-density="2"] .spectators { display: none; }    /* count only */
+    .roster:is([data-density="2"], [data-density="3"]) .spectators { display: none; } /* count only */
+    .roster[data-density="3"] #racersList li.near { display: none; } /* grouped race: only the top 3 and me */
 
     /* Trailing label on a roster row: "host". `.mine` is my own row, in the UI's color for me. */
     .roster-tag { margin-left: 6px; font-size: 11px; color: var(--c-mute); font-weight: 600; }
     .roster-tag.mine { color: var(--c-info); }
+
+    /* Races won, after the name: the winner's crown from the results and a number. */
+    .wins {
+      display: inline-flex; align-items: baseline; gap: .3em; margin-left: 8px; white-space: nowrap;
+      font-size: 12px; font-weight: 650; color: var(--c-soft); font-variant-numeric: tabular-nums;
+    }
+    .wins .crown { width: 1.2em; height: .85em; flex-shrink: 0; }
+    @media (prefers-reduced-motion: no-preference) {
+      .wins[data-new] .crown { animation: crown-in .45s cubic-bezier(.3, 1.5, .5, 1) backwards; }
+    }
 
     /* Racer rows with something at the right edge (addRowStat): "next race" for
        someone who's in the race after this one (Player.status "queued"), or the
@@ -1795,10 +1814,14 @@
       display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
     }
     /* Grouped races: the row where the list skips from the top 3 to the people near me. */
-    #racersList li.rank-gap { margin-top: 7px; padding-top: 7px; border-top: 1px dashed var(--c-line2); }
+    #racersList li.rank-gap, .roster[data-density="3"] #racersList li.me-gap { margin-top: 7px; padding-top: 7px; border-top: 1px dashed var(--c-line2); }
+    #racersList li.me.rank-gap, .roster[data-density="3"] #racersList li.me-gap { padding-top: 12px; } /* the highlight starts at 7px */
     #racersList li.roster-row-stats > .place { align-self: center; margin-right: 0; }
     #racersList li.roster-row-stats > .place + .roster-row-main { flex: 1; }
-    .roster-row-main { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* A long name gives way, not what comes after it. */
+    .roster-row-main { min-width: 0; display: flex; align-items: baseline; white-space: pre; }
+    .roster-row-main > * { flex-shrink: 0; }
+    .roster-row-main > .player-name { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .roster-stat {
       flex-shrink: 0; font-size: 12px; color: var(--c-soft); font-weight: 600;
       font-variant-numeric: tabular-nums;
@@ -1960,6 +1983,7 @@
       .sidebar li, .chat-msg, #chatInput { font-size: 15px; }
       .section-header h2, .section-count, .roster-tag { font-size: 13px; }
       .roster-stat { font-size: 14px; }
+      .wins { font-size: 13px; }
       .side-link { font-size: 14px; }
       /* 3 and 2 rows at the taller 31px row (see .spectators). */
       .spectators { max-height: 93px; }
@@ -2092,7 +2116,6 @@
         #wpmStat { margin-right: 6px; }
         #settingsBox { margin-left: auto; }
       }
-      @media (max-width: 300px) { #usernameDisplay { min-width: 0; } }
 
       /* .layout anchors the sheet and its scrim, which are positioned against
          the race area rather than the viewport so neither ever covers the
@@ -2335,6 +2358,7 @@
       /* The roster is capped so the chat keeps most of the sheet. A MAX, not a
          fixed height: a short roster hands what it doesn't use to the chat. */
       .roster { max-height: 42%; }
+      .roster[data-density="3"]:has(li.near) { max-height: 55%; } /* down to the top 3 and me: room for all four */
       .spectators { max-height: 85px; }
       .panel { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
 
@@ -2678,7 +2702,7 @@
       #myPlace .crown { display: none; } /* no room above the key */
       /* "WPM" beside the number instead of below it. */
       #bigReadout[data-mode="wpm"] .readout-number { white-space: nowrap; }
-      #bigReadout[data-mode="wpm"] .readout-number:not([data-rank])::after {
+      #bigReadout[data-mode="wpm"] .readout-number::after {
         content: "WPM"; display: inline; margin: 0 0 0 4px; font-size: 11px; letter-spacing: 0; opacity: .65;
       }
       #bigReadout[data-mode="next"] .readout-number::before {
@@ -2700,7 +2724,7 @@
     html[data-kb-tight="1"] #statusSlot { min-height: 0; margin-bottom: 4px; }
     html[data-kb-tight="1"] :is(#leaderboard, #bigReadout .readout-cap, #myPlace .crown) { display: none; }
     html[data-kb-tight="1"] #bigReadout .readout-number { margin: 0; font-size: 24px; }
-    html[data-kb-tight="1"] #bigReadout[data-mode="wpm"] .readout-number:not([data-rank])::after {
+    html[data-kb-tight="1"] #bigReadout[data-mode="wpm"] .readout-number::after {
       content: "WPM"; margin-left: 4px; font-size: 11px; opacity: .65;
     }
     /* Settings and the avatar picker cover the header too (they have a close button). */
@@ -3008,8 +3032,9 @@
     html[data-theme="light"] .roster-tag.mine, html[data-theme="light"] .roster-stat.mine { color: var(--l-me); }
     html[data-theme="light"] .chat-msg-system { color: var(--l-faint); }
     html[data-theme="light"] .roster-tag { color: var(--l-faint); }
+    html[data-theme="light"] .wins { color: var(--l-soft); }
     html[data-theme="light"] #racersList li.me::before { background: rgba(0, 0, 0, .08); }
-    html[data-theme="light"] #racersList li.rank-gap { border-color: var(--l-line2); }
+    html[data-theme="light"] #racersList li:is(.rank-gap, .me-gap) { border-color: var(--l-line2); }
     html[data-theme="light"] .roster-stat { color: var(--l-soft); }
     html[data-theme="light"] #chatInput { background: var(--l-card); border-color: var(--l-line2); color: var(--l-ink); }
     html[data-theme="light"] #chatInput:focus { border-color: var(--l-cyan); }
@@ -3761,8 +3786,7 @@
 
       <div class="roster">
         <div class="section-header">
-          <h2>Racers</h2>
-          <span id="racerCount" class="section-count"></span>
+          <h2>Racers <span id="racerCount" class="section-count"></span></h2>
         </div>
         <ul id="racersList"></ul>
 
@@ -5285,6 +5309,8 @@
         // as when the whole sheet was closed).
         clearSheetChatUnread();
         anchorChatToBottom();
+      } else {
+        syncSidebarDensity(); // it couldn't be measured while hidden
       }
     }
     sheetViewToggle.onclick = () =>
@@ -5611,6 +5637,13 @@
     // so re-fit the roster's density. rAF-coalesced so a drag's resize storm
     // costs one measure per frame at most. See syncSidebarDensity.
     let densityRaf = 0;
+    // A phone's keyboard changes that room too, without a resize.
+    let fittedHeight = 0;
+    if (window.ResizeObserver) new ResizeObserver(() => {
+      if (sidebarEl.clientHeight === fittedHeight) return;
+      fittedHeight = sidebarEl.clientHeight;
+      syncSidebarDensity();
+    }).observe(sidebarEl);
     window.addEventListener("resize", () => {
       if (densityRaf) return;
       densityRaf = requestAnimationFrame(() => {
@@ -6459,9 +6492,13 @@
 
       // Re-render the whole player list on every state change. Simple and
       // fine for small state; we can optimize to fine-grained callbacks later.
-      room.onStateChange((state) => render(state));
+      room.onStateChange(() => queueRender());
 
-      room.onMessage("group", (group) => { liveGroup = group; render(room.state); });
+      room.onMessage("group", (group) => {
+        group.list = group.listed === null ? currentGroup(group).list : group.rows.slice(0, group.listed);
+        liveGroup = group;
+        queueRender();
+      });
 
       // Admin bot tool acks (see the "spawnBots"/"clearBots" handlers). Only
       // ever sent to the admin's own client; harmless to always listen. Update
@@ -6651,13 +6688,13 @@
     }, PING_MS);
 
     // --- Races with more than a few racers --------------------------------------
-    // In a `grouped` race the list shows the top 3 plus the people around me (the
-    // top 10 if I'm watching), and only my rivals get a live caret in the text. The
-    // track still shows everyone, except in a `bigRace`: there only my rivals and
-    // the top 3. The server picks them all and keeps us posted (see RaceRoom's
-    // sendGroups); only the list of a finished race is worked out here.
-    const TOP_COUNT = 3, GROUP_SIZE = 8, WATCHER_GROUP_SIZE = 10; // mirrors raceGroup.ts
-    const NO_GROUP = { quoteId: null, rows: [], listed: 0, rivals: [] };
+    // In a `grouped` race the list shows the top 3 plus the people around me
+    // (everyone if I'm watching, and in the results). With more than
+    // ALL_CARETS_UP_TO racers, only my rivals get a live caret in the text. The track still shows everyone, except in a `bigRace`:
+    // there only my rivals and the top 3. The server picks them all and keeps us
+    // posted (see RaceRoom's sendGroups).
+    const TOP_COUNT = 3; // mirrors raceGroup.ts
+    const NO_GROUP = { quoteId: null, rows: [], list: [], rivals: [] };
     let liveGroup = NO_GROUP;
 
     // The server's latest picks, unless they're from an earlier race.
@@ -6669,23 +6706,30 @@
     // Null when everyone is listed.
     function raceGroup(state) {
       if (!state.grouped) return null;
-      if (state.phase === "racing") {
-        const { rows, listed } = currentGroup(state);
-        return liveRows(state, rows.slice(0, listed));
-      }
+      if (state.phase === "racing") return liveRows(state, currentGroup(state).list);
       const placed = [...state.players.entries()].filter(([, p]) => p.status === "racing" && p.place)
         .sort(([, a], [, b]) => a.place - b.place);
-      const mine = placed.findIndex(([id]) => id === room.sessionId);
-      const near = placed.map((_, i) => i).sort((a, b) =>
-        (b < TOP_COUNT) - (a < TOP_COUNT) || Math.abs(a - mine) - Math.abs(b - mine));
-      const shown = mine < 0 ? placed.slice(0, WATCHER_GROUP_SIZE)
-        : near.slice(0, GROUP_SIZE).sort((a, b) => a - b).map((i) => placed[i]);
-      return new Map(shown.map(([id, p]) => [id, { rank: p.place, progress: p.progress, wpm: p.wpm }]));
+      return new Map(placed.map(([id, p]) => [id, { rank: p.place, progress: p.progress, wpm: p.wpm }]));
+    }
+
+    // More live carets than this cover the text, and lag on slow devices. Decided
+    // once per race, so that carets don't appear when someone leaves.
+    const ALL_CARETS_UP_TO = 30;
+    let allCarets = true, allCaretsQuoteId = null;
+    function showAllCarets(state) {
+      if (!state.grouped || state.phase !== "racing") return true;
+      if (state.quoteId !== allCaretsQuoteId) {
+        allCaretsQuoteId = state.quoteId;
+        let racers = 0;
+        state.players.forEach((p) => { if (p.status === "racing" || p.afk) racers++; });
+        allCarets = racers <= ALL_CARETS_UP_TO;
+      }
+      return allCarets;
     }
 
     // Calls fn(player, sessionId) for each racer whose live caret I'm shown.
     function forEachCaretRacer(state, fn) {
-      if (!state.grouped || state.phase !== "racing") {
+      if (showAllCarets(state)) {
         state.players.forEach((p, id) => { if (p.status === "racing") fn(p, id); });
         return;
       }
@@ -6728,9 +6772,12 @@
 
     const CROWN_SVG = '<svg class="crown" viewBox="0 0 24 17" aria-hidden="true"><path d="M2 15 .8 4.2l6 4L12 .8l5.2 7.4 6-4L22 15z" ' +
       'fill="#ffd452" stroke="#94660c" stroke-width="1.4" stroke-linejoin="round"/></svg>';
-    function showMyPlace(place) {
-      if (myPlaceEl.dataset.place === String(place)) return; // don't replay the animation
+    // `live`: the race is still on for me, so it's only my rank so far.
+    function showMyPlace(place, live) {
+      const liveFlag = live ? "1" : "0";
+      if (myPlaceEl.dataset.place === String(place) && myPlaceEl.dataset.live === liveFlag) return; // don't replay the animation
       myPlaceEl.dataset.place = place;
+      myPlaceEl.dataset.live = liveFlag;
       myPlaceEl.replaceChildren();
       if (!place) return;
       const badge = placeBadge(place);
@@ -6738,7 +6785,7 @@
       suffix.textContent = ordinal(place).slice(-2);
       badge.firstChild.appendChild(suffix);
       myPlaceEl.appendChild(badge);
-      if (place === 1) myPlaceEl.insertAdjacentHTML("beforeend", CROWN_SVG);
+      if (place === 1 && !live) myPlaceEl.insertAdjacentHTML("beforeend", CROWN_SVG);
     }
 
     // --- My results -------------------------------------------------------------
@@ -6756,7 +6803,7 @@
       const players = new Map();
       state.players.forEach((p, id) => players.set(id, {
         name: p.name, emoji: p.emoji, status: p.status, progress: p.progress, wpm: p.wpm,
-        finished: p.finished, place: p.place, afk: p.afk, slotOrder: p.slotOrder, playAgain: false,
+        finished: p.finished, place: p.place, afk: p.afk, slotOrder: p.slotOrder, wins: p.wins, playAgain: false,
       }));
       return {
         phase: "finished", countdown: 0, quote: state.quote, quoteId: state.quoteId,
@@ -6773,10 +6820,10 @@
         lastResults = null;
       }
       if (status !== "watching") heldResults = null; // I'm in again
-      // Only the race is over: a new name or emoji still shows.
+      // Only the race is over: a new name, emoji or win still shows.
       heldResults?.players.forEach((p, id) => {
         const now = live.players.get(id);
-        if (now) { p.name = now.name; p.emoji = now.emoji; }
+        if (now) { p.name = now.name; p.emoji = now.emoji; p.wins = now.wins; }
       });
     }
 
@@ -6792,6 +6839,26 @@
     };
 
     // --- Render ---------------------------------------------------------------
+    // Replacing a text redraws it and lays out the page again, even if it's the same.
+    function setText(el, text) {
+      text = String(text);
+      if (el.textContent !== text) el.textContent = text;
+    }
+
+    // For what comes from the server: at most one render per frame. Right away if
+    // the race moves on, so that no phase is skipped, or in a background tab, which
+    // has no frames.
+    let renderRaf = 0, renderedStage = "";
+    function queueRender() {
+      const stage = `${room.state.phase}|${room.state.quoteId}`;
+      if (document.hidden || stage !== renderedStage) {
+        renderedStage = stage;
+        render(room.state);
+      } else if (!renderRaf) {
+        renderRaf = requestAnimationFrame(() => { renderRaf = 0; if (room) render(room.state); });
+      }
+    }
+
     function render(live) {
       if (!live || !live.players) return; // just joined, nothing received yet
       renderChat(live);
@@ -6802,7 +6869,7 @@
       const group = raceGroup(state); // who to list; null = everyone
       // A big race: the numbers of the only racers we have live ones for.
       const bigLive = !state.bigRace ? null :
-        state.phase === "racing" ? liveRows(state, currentGroup(state).rows) : group;
+        state.phase === "racing" ? new Map([...group, ...liveRows(state, currentGroup(state).rows)]) : group;
       const { rivals } = currentGroup(state);
       let racerTotal = 0;             // everyone who's in, shown or not
       state.players.forEach((p, sessionId) => {
@@ -6813,7 +6880,7 @@
         const entry = {
           sessionId, name: p.name, me: sessionId === room.sessionId,
           progress: p.progress, wpm: p.wpm, finished: p.finished, place: p.place, afk: p.afk,
-          emoji: p.emoji, slotOrder: p.slotOrder, host: sessionId === state.hostId,
+          emoji: p.emoji, slotOrder: p.slotOrder, wins: p.wins, host: sessionId === state.hostId,
           rank: group && group.get(sessionId)?.rank,
           ...stats, // rank, progress, wpm
         };
@@ -6823,7 +6890,9 @@
           // In a private room going AFK puts you in the next race by itself, so
           // there "AFK" is the part worth telling.
           entry.tag = p.status !== "queued" ? null : roomCode && p.afk ? "AFK" : "next race";
-          rosterRacers.push(entry);
+          // The list's own number, so that it isn't redrawn for every change to the top 3.
+          const listed = stats && group.get(sessionId);
+          rosterRacers.push(listed ? { ...entry, wpm: listed.wpm } : entry);
         } else {
           spectators.push(entry);
         }
@@ -6891,7 +6960,7 @@
           const isIn = p.status === "racing" || p.status === "queued";
           if (isIn) racerTotal++;
           (isIn ? rosterRacers : spectators).push({
-            sessionId, name: p.name, me: sessionId === room.sessionId, emoji: p.emoji, slotOrder: p.slotOrder,
+            sessionId, name: p.name, me: sessionId === room.sessionId, emoji: p.emoji, slotOrder: p.slotOrder, wins: p.wins,
             tag: p.status === "queued" ? "next race" : null,
           });
         });
@@ -6910,8 +6979,8 @@
       // next race have none yet, so they stay below, in join order.
       const rankByWpm = em !== "default" && state.phase === "racing";
       if (group && em !== "default") {
-        // And me, if I'm in the next race.
-        const listed = rosterRacers.filter((e) => e.tag ? e.me : group.has(e.sessionId));
+        // Of those without a place only me, if I'm in the next race; in the results all.
+        const listed = rosterRacers.filter((e) => e.tag ? e.me || resultsMode : group.has(e.sessionId));
         rosterRacers.splice(0, Infinity, ...listed);
         rosterRacers.sort((a, b) => (a.rank || Infinity) - (b.rank || Infinity));
         wpmOrderRaceKey = null;
@@ -6924,21 +6993,21 @@
       const racerIds = rosterRacers.map((e) => e.sessionId);
       const oldRowTops = rankByWpm ? racerRowTopsIfReordered(racerIds) : null;
 
-      // Memoize the racer list only when its rows are final here (the "default"
-      // per-racer-tracks mode, where no live stats go in the sidebar). In the
-      // other modes augmentRacerRowsWithStats rewrites the rows with each tick's
-      // wpm, so they must be rebuilt every time - pass no signature there.
-      fillNames(racersList, rosterRacers, "No racers yet",
-                em === "default" ? peopleSignature(rosterRacers) : null);
+      // Left alone while nothing in it changes.
+      let sig = peopleSignature(rosterRacers);
+      if (em !== "default") { // what augmentRacerRowsWithStats adds
+        sig += rosterRacers.map((e) => [e.rank, e.finished && e.place, e.wpm, e.afk]) + [contested, resultsMode];
+      }
+      const rebuilt = fillNames(racersList, rosterRacers, "No racers yet", sig);
       // wpm/AFK/rank only goes in the sidebar when the arena isn't already
       // showing it inline (the "default" per-racer tracks) - never both, so
       // it's never shown twice. The space override counts: when it demotes the
       // arena to the shared track, the stats belong in the sidebar again.
-      if (em !== "default") augmentRacerRowsWithStats(racersList, rosterRacers, resultsMode);
+      if (rebuilt && em !== "default") augmentRacerRowsWithStats(racersList, rosterRacers, resultsMode);
       slideRacerRows(racerIds, oldRowTops);
       fillNames(spectatorsList, spectators, "No one watching", peopleSignature(spectators));
-      racerCountEl.textContent = racerTotal;
-      spectatorCountEl.textContent = spectators.length;
+      setText(racerCountEl, racerTotal);
+      setText(spectatorCountEl, spectators.length);
       if (em === "shared") {
         // Empty roster -> no track at all, so it matches "All tracks" (which
         // just renders no rows) instead of showing a bare rail. See the
@@ -7021,7 +7090,7 @@
         myEmoji = liveMe.emoji;
         localStorage.setItem(EMOJI_KEY, myEmoji);
         pushRecentEmoji(myEmoji);
-        emojiBtn.textContent = myEmoji;
+        setText(emojiBtn, myEmoji);
         updateGridSelection();
       }
 
@@ -7155,30 +7224,21 @@
         showClockNow ? "next" : "wpm";
       readoutTop.dataset.on = showCountdownNow || showClockNow ? "1" : "0";
       // Left alone while my WPM shows, so the old caption fades out unchanged.
-      if (showCountdownNow) readoutTop.textContent = "Race starts in";
-      else if (showClockNow) readoutTop.textContent = watchingRace && roomCode ? "Race ends in" : "Next race in";
+      if (showCountdownNow) setText(readoutTop, "Race starts in");
+      else if (showClockNow) setText(readoutTop, watchingRace && roomCode ? "Race ends in" : "Next race in");
       readoutNumber.dataset.cap = readoutTop.textContent; // for very short screens, which have no captions
       bigReadout.dataset.about = watchingRace ? "1" : "0";
-      // Shown once rivals are picked: before that everyone is level and ranks are noise.
-      // Once I'm done, showMyPlace takes over.
-      const myRank = state.phase === "racing" && showWpmNow && rivals.length > 0 &&
-        !(me && me.place) && group?.get(room.sessionId)?.rank;
-      if (myRank) {
-        let field = 0;
-        state.players.forEach((p) => { if (p.status === "racing") field++; });
-        readoutNumber.dataset.rank = `${ordinal(myRank)} of ${Math.max(field, myRank)}`;
-      } else {
-        delete readoutNumber.dataset.rank;
-      }
-      showMyPlace(showWpmNow && contested && me && me.finished && me.place ? me.place : 0);
+      const myPlace = showWpmNow && contested && me && me.finished && me.place;
+      const myRank = state.phase === "racing" && showWpmNow && !(me && me.place) && group?.get(room.sessionId)?.rank;
+      showMyPlace(myPlace || myRank || 0, !myPlace);
       readoutBottom.dataset.on = (!showCountdownNow && showWpmNow) ? "1" : "0";
       if (showCountdownNow) {
-        readoutValue.textContent = state.countdown;
+        setText(readoutValue, state.countdown);
       } else if (showWpmNow) {
         const live = bigLive && bigLive.get(room.sessionId);
-        readoutValue.textContent = live ? live.wpm : me ? me.wpm : 0;
+        setText(readoutValue, live ? live.wpm : me ? me.wpm : 0);
       } else if (showClockNow) {
-        readoutValue.textContent = state.countdown;
+        setText(readoutValue, state.countdown);
       }
 
       // Clear the input box + committed words whenever a new quote was
@@ -7428,7 +7488,9 @@
       // its floor when the sidebar is crowded. Guarded on the headcounts that
       // actually drive it, so the several-per-second race patches - which don't
       // change who's racing/watching - don't trigger its measure/reflow.
-      const densitySig = `${rosterRacers.length}|${racerTotal}|${spectators.length}`;
+      const hasGap = !!racersList.querySelector(".rank-gap, .me-gap"); // the divider takes room too
+      const shortRank = Math.min(rosterRacers.find((e) => e.me)?.rank || 0, TOP_COUNT + 2); // decides what the short list shows
+      const densitySig = `${rosterRacers.length}|${racerTotal}|${spectators.length}|${hasGap}|${shortRank}|${resultsMode}`;
       if (densitySig !== lastDensitySig) {
         lastDensitySig = densitySig;
         syncSidebarDensity();
@@ -7604,6 +7666,11 @@
     // update. `forceSnap` snaps straight to the final spot (layout reflows, and
     // first placement).
     let selfCaretLastTop;
+    // On whole screen pixels, so that it stays sharp.
+    function moveCaret(el, x, y) {
+      const px = (n) => Math.round(n * devicePixelRatio) / devicePixelRatio + "px";
+      el.style.transform = `translate(${px(x)}, ${px(y)})`;
+    }
     function placeSelfCaretOn(span, forceSnap) {
       const quoteRect = quoteEl.getBoundingClientRect();
       const r = span.getBoundingClientRect();
@@ -7615,8 +7682,7 @@
       selfCaret.style.height = glyphH + "px";
       if (forceSnap || selfCaretLastTop === undefined) {
         selfCaret.style.transition = "none";
-        selfCaret.style.left = left + "px";
-        selfCaret.style.top = top + "px";
+        moveCaret(selfCaret, left, top);
         void selfCaret.offsetWidth;
         selfCaret.style.transition = "";
       } else if (lineChanged) {
@@ -7625,14 +7691,12 @@
         // advance (no diagonal, no dead pause). Clamped to the line's left edge
         // so it never starts in the margin. See the ghost-caret twin.
         selfCaret.style.transition = "none";
-        selfCaret.style.left = Math.max(0, left - r.width) + "px";
-        selfCaret.style.top = top + "px";
+        moveCaret(selfCaret, Math.max(0, left - r.width), top);
         void selfCaret.offsetWidth;
         selfCaret.style.transition = "";
-        selfCaret.style.left = left + "px"; // glides forward onto the new line
+        moveCaret(selfCaret, left, top); // glides forward onto the new line
       } else {
-        selfCaret.style.left = left + "px";
-        selfCaret.style.top = top + "px";
+        moveCaret(selfCaret, left, top);
       }
       selfCaretLastTop = top;
     }
@@ -7664,12 +7728,12 @@
     // A stable fingerprint of a people list, so a roster that hasn't actually
     // changed can be left alone instead of torn down and rebuilt (see
     // fillNames' `sig`). Covers everything a row draws: identity, avatar, name,
-    // the "you" styling, and any tag.
+    // the "you" styling, wins, and any tag.
     function peopleSignature(people) {
       let s = "";
       for (const p of people) {
         s += p.sessionId + "\x1f" + (p.emoji || "") + "\x1f" + p.name +
-             "\x1f" + (p.me ? 1 : 0) + (p.host ? "h" : "") + "\x1f" + (p.tag || "") + "\x1e";
+             "\x1f" + (p.me ? 1 : 0) + (p.host ? "h" : "") + "\x1f" + (p.tag || "") + "\x1f" + p.wins + "\x1e";
       }
       return s;
     }
@@ -7687,9 +7751,10 @@
     // almost always identical across them, so skipping the untouched rebuilds
     // keeps the sidebar from thrashing. Passed only where the rows are final as
     // fillNames leaves them; a caller that post-processes the rows (see
-    // augmentRacerRowsWithStats) omits it so its rows are rebuilt each time.
+    // augmentRacerRowsWithStats) omits it so its rows are rebuilt each time, or adds
+    // what it puts in them. Returns whether the rows were rebuilt.
     function fillNames(ul, people, emptyText, sig) {
-      if (sig != null && ul._namesSig === sig) return;
+      if (sig != null && ul._namesSig === sig) return false;
       ul._namesSig = sig;
       ul.innerHTML = "";
       if (people.length === 0) {
@@ -7697,7 +7762,7 @@
         li.className = "empty";
         li.textContent = emptyText;
         ul.appendChild(li);
-        return;
+        return true;
       }
       for (const person of people) {
         const li = document.createElement("li");
@@ -7723,9 +7788,34 @@
           tag.textContent = "host";
           li.appendChild(tag);
         }
+        const seen = winsSeen.get(person.sessionId);
+        if (seen?.wins !== person.wins) winsSeen.set(person.sessionId, { wins: person.wins, at: seen ? Date.now() : 0 });
+        if (person.wins) li.appendChild(winsBadge(person));
         if (person.tag) addRowStat(li, person.tag, person.me);
         ul.appendChild(li);
       }
+      return true;
+    }
+
+    // How many races someone has won. The crown drops in when a win is new; the rows
+    // are rebuilt all the time during a race, so the animation carries on where it was.
+    const winsSeen = new Map(); // sessionId -> { wins, at: when they changed }
+    function winsBadge({ sessionId, wins }) {
+      const el = document.createElement("span");
+      el.className = "wins";
+      el.setAttribute("role", "img");
+      el.title = `${wins} ${wins === 1 ? "win" : "wins"} this visit`;
+      el.setAttribute("aria-label", el.title);
+      el.innerHTML = CROWN_SVG;
+      el.append(wins);
+      const age = Date.now() - winsSeen.get(sessionId).at;
+      if (age < 450) {
+        el.dataset.new = "";
+        el.firstChild.style.animationDelay = -age + "ms";
+        // Otherwise it would play again whenever the list is hidden and shown.
+        el.firstChild.onanimationend = () => el.removeAttribute("data-new");
+      }
+      return el;
     }
 
     // Puts a text at the right edge of a racer row, tinted if it's mine.
@@ -7751,6 +7841,7 @@
     // (spectators) reuses that function as-is and must stay untouched.
     function augmentRacerRowsWithStats(ul, people, resultsMode) {
       const lis = ul.children;
+      const iAmIn = people.some((person) => person.me && !person.tag);
       people.forEach((person, i) => {
         // Queued (in the NEXT race) already has its "next
         // race" tag from fillNames - no live stats to show alongside it.
@@ -7759,6 +7850,11 @@
         if (!li) return;
 
         if (person.rank > TOP_COUNT + 1 && i === TOP_COUNT) li.classList.add("rank-gap");
+        // For when there's no room for the people around me (see syncSidebarDensity).
+        if (person.rank && i >= TOP_COUNT && iAmIn && !resultsMode) {
+          if (!person.me) li.classList.add("near");
+          else if (person.rank > TOP_COUNT + 1) li.classList.add("me-gap");
+        }
         addRowStat(li, person.afk ? "AFK" : `${person.wpm} wpm`, person.me);
         // Before the emoji, the same badge as on the arena's own rows. Empty until
         // there's a place, so that nothing moves when it comes in.
@@ -7774,37 +7870,47 @@
     // Adaptive sidebar density. Racers, spectators and chat share the sidebar's
     // height. The CSS guarantees the chat its share and lets the racer list
     // scroll; this makes the Watching list give way first (fewer rows, then just
-    // its count), so racers only scroll once there's nothing else to trim.
+    // its count), then the people around me in a grouped race, so racers only
+    // scroll once there's nothing else to trim.
     // Re-fit on every resize and whenever the headcounts change.
     const rosterEl = sidebarEl.querySelector(".roster");
     const chatPanelEl = sidebarEl.querySelector(".panel");
     let lastDensitySig = "";
 
-    // data-density, roomiest to tightest: 3 spectator rows / 2 rows / count only
-    // (see the CSS).
-    const DENSITY_TIERS = 3;
+    // data-density, roomiest to tightest: 3 spectator rows / 2 rows / count only /
+    // also only the top 3 and me (see the CSS).
+    const DENSITY_TIERS = 4;
 
     function applyDensityTier(i) {
       rosterEl.dataset.density = String(i);
     }
 
     // Whether every racer is visible without scrolling at the current tier.
+    // Adds up the rows, as scrollHeight also counts where a row is sliding.
     function densityFits() {
-      return racersList.scrollHeight <= racersList.clientHeight + 2;
+      let height = 0;
+      for (const row of racersList.children) {
+        const rowHeight = row.getBoundingClientRect().height;
+        height += rowHeight;
+        if (rowHeight && row.matches(".rank-gap, .me-gap")) height += parseFloat(getComputedStyle(row).marginTop);
+      }
+      return height <= racersList.clientHeight + 2;
     }
 
     function syncSidebarDensity() {
       if (!rosterEl || !chatPanelEl) return;
-      // The two-view short sheet gives the roster a whole view and never lists
-      // spectators there, so there's nothing to trim.
-      if (twoViewSheet.matches) { applyDensityTier(0); return; }
+      racersList.style.removeProperty("--whole-rows");
       for (let i = 0; i < DENSITY_TIERS; i++) {
         applyDensityTier(i);
         // Reading a layout metric forces the reflow this tier just caused, so
         // each step is measured against its real effect. Stop at the first
         // (roomiest) tier that fits; fall through to the tightest if none do.
-        if (densityFits()) break;
+        if (densityFits()) return;
       }
+      // It scrolls: make it end on a whole row.
+      const rowHeight = racersList.firstElementChild.getBoundingClientRect().height;
+      const rows = Math.max(1, Math.floor((racersList.clientHeight + 1) / rowHeight));
+      racersList.style.setProperty("--whole-rows", rows * rowHeight + "px");
     }
 
     // Derives a soft track color from an emoji's own palette, so each racer's
@@ -8040,7 +8146,9 @@
     function racerRowTopsIfReordered(ids) {
       if (reducedMotion.matches || racerRowIds.length !== ids.length) return null;
       if (ids.every((id, i) => id === racerRowIds[i])) return null;
-      return new Map(racerRowIds.map((id, i) => [id, racersList.children[i].getBoundingClientRect().top]));
+      return new Map(racerRowIds.map((id, i) => [id, racersList.children[i]])
+        .filter(([, row]) => row.offsetParent) // not the hidden ones
+        .map(([id, row]) => [id, row.getBoundingClientRect().top]));
     }
 
     // Call after rebuilding it, with what the function above returned.
@@ -8061,13 +8169,15 @@
         row.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }],
                     { duration: ROW_SLIDE_MS, easing: "ease" }).currentTime = now - at;
       }
+      // Or the list would scroll along with a sliding row.
+      racersList.style.scrollSnapType = racerRowSlides.size ? "none" : "";
     }
 
     // Progress bars + live wpm, rendered above the quote in the arena.
     // Rows are kept across renders (not wiped/rebuilt each time) so the CSS
-    // width transition on .racer-fill has a persisting element to animate
+    // transition on .racer-fill has a persisting element to animate
     // from. Otherwise every render creates a brand new bar already at its
-    // final width, and there's nothing to animate.
+    // final spot, and there's nothing to animate.
     //
     // WHAT a row is keyed by depends on the live-position mode, and this is
     // the whole difference between the two:
@@ -8108,14 +8218,14 @@
       if (person.queued || person.afk) resultsMode = false; // no place in this race
       // A place is final as soon as someone finishes, so it shows right away.
       const place = !contested ? 0 : person.finished && person.place ? person.place : resultsMode ? index + 1 : 0;
-      row.nameSpan.textContent = label + (person.finished && !place && !resultsMode ? " ✓" : "");
+      setText(row.nameSpan, label + (person.finished && !place && !resultsMode ? " ✓" : ""));
       const placeKey = place ? `${person.sessionId}:${place}` : "";
       if (row.placeKey !== placeKey) { // don't replay the animation
         row.placeKey = placeKey;
         row.placeEl.replaceChildren(...(place ? [placeBadge(place)] : []));
       }
       row.nameSpan.className = person.me ? "me" : "";
-      row.emoji.textContent = person.emoji || "🚀";
+      setText(row.emoji, person.emoji || "🚀");
     }
 
     // Everything that isn't the name/avatar: always painted immediately, in
@@ -8128,13 +8238,13 @@
       // tag describes what happened to them in THIS race, so it sticks for
       // the rest of it - queueing for the next race doesn't change the fact
       // that they idled out of this one.
-      row.wpmSpan.textContent = person.queued ? "next race" : person.afk ? "AFK" : `${person.wpm} wpm`;
+      setText(row.wpmSpan, person.queued ? "next race" : person.afk ? "AFK" : `${person.wpm} wpm`);
       row.el.className = "racer-row" + (person.afk ? " afk" : "") + (person.queued ? " queued" : "");
       row.fill.className = "racer-fill" + (person.finished ? " finished" : "") + (person.afk ? " afk" : "");
       // Unrounded so the fill edge tracks the avatar (which uses the raw
       // percentage) exactly and glides in fine steps rather than snapping by
       // whole percent - matters most in smooth mode, harmless otherwise.
-      row.fill.style.width = `${person.progress * 100}%`;
+      row.fill.style.transform = `translateX(${person.progress * 100 - 100}%)`;
       // Tint the track with a soft version of the racer's emoji palette, so
       // it reads as "their" color. AFK clears the inline color so the gray
       // .afk class shows through; otherwise fall back to the default fill
@@ -8146,7 +8256,7 @@
       // centers the glyph on this point). At 0%/100% the glyph naturally
       // straddles the start/finish edge, which reads fine as a racer at the
       // line rather than a gap.
-      row.emoji.style.left = `${person.progress * 100}%`;
+      row.emoji.style.setProperty("--at", person.progress * 100);
     }
 
     // `racers` is always the order the rows should READ, top to bottom.
@@ -8278,7 +8388,7 @@
     // them (that's what the sidebar's stats column is for; see
     // augmentRacerRowsWithStats). Carets are kept per sessionId (see
     // sharedTrackCarets) for the same reason leaderboardRows is: an existing
-    // element for the CSS `left` transition to animate from, instead of
+    // element for the CSS transition to animate from, instead of
     // popping in already at its final position.
     function fillSharedTrack(racers) {
       const me = racers.find((p) => p.me);
@@ -8306,21 +8416,21 @@
           sharedTrackCarets.set(person.sessionId, caret);
           // Append only on creation: stacking order is decided by z-index below,
           // not DOM order, so there's no need to re-append every frame - and
-          // re-inserting a node can interrupt its in-flight `left` transition.
+          // re-inserting a node can interrupt its in-flight transition.
           sharedTrack.appendChild(caret.el);
         }
 
-        caret.el.className = "shared-caret" + (person.finished ? " finished" : "") + (person.afk ? " afk" : "");
-        caret.el.style.left = `${(person.progress || 0) * 100}%`;
+        caret.bar.className = "shared-caret" + (person.finished ? " finished" : "") + (person.afk ? " afk" : "");
+        caret.el.style.transform = `translateX(${(person.progress || 0) * 100}cqw)`;
         caret.el.style.zIndex = person.me ? racers.length + 1 : racers.length - index;
         if (!person.afk) {
           // Stronger than the track fill's own soft tint (see
           // getEmojiAccentColor) so my caret reads clearly against my own
           // fill instead of melting into it.
           const color = getEmojiAccentColor(person.emoji);
-          if (color) caret.el.style.background = color;
+          if (color) caret.bar.style.background = color;
         }
-        caret.emoji.textContent = person.emoji || "🚀";
+        setText(caret.emoji, person.emoji || "🚀");
       });
       for (const [sessionId, caret] of sharedTrackCarets) {
         if (!seen.has(sessionId)) {
@@ -8332,11 +8442,13 @@
 
     function buildSharedCaret() {
       const el = document.createElement("div");
-      el.className = "shared-caret";
+      el.className = "shared-pos";
+      const bar = document.createElement("div");
       const emoji = document.createElement("span");
       emoji.className = "shared-caret-emoji";
-      el.appendChild(emoji);
-      return { el, emoji };
+      bar.appendChild(emoji);
+      el.appendChild(bar);
+      return { el, bar, emoji };
     }
 
     function buildLeaderboardRow() {
@@ -10433,7 +10545,7 @@
       const hidden = document.body.dataset.raceFs === "1";
       // Refresh the cached header height whenever it's actually on screen; when
       // it's hidden (offsetHeight 0) the last cached value stands in.
-      if (headerEl.offsetHeight > 0) shownHeaderH = headerEl.offsetHeight;
+      if (want && headerEl.offsetHeight > 0) shownHeaderH = headerEl.offsetHeight;
 
       let hide = false;
       if (want && shownHeaderH > 0) {
@@ -11507,7 +11619,7 @@
     };
 
     // Live carets are kept per sessionId (not rebuilt each frame) so the CSS
-    // `left`/`top` transition has a previous position to glide from in
+    // transition has a previous position to glide from in
     // smooth-motion mode - a freshly-created element would pop in already at its
     // destination with nothing to animate from. Mirrors sharedTrackCarets.
     const ghostCarets = new Map(); // sessionId -> { el, emoji }
@@ -11574,7 +11686,7 @@
           caret = buildGhostCaret();
           ghostCarets.set(sessionId, caret);
           // Append only on creation - re-inserting a node every frame can
-          // interrupt its in-flight left/top transition (they don't overlap, so
+          // interrupt its in-flight transition (they don't overlap, so
           // DOM order doesn't matter).
           ghostLayer.appendChild(caret.el);
           isNew = true;
@@ -11585,8 +11697,7 @@
           // First placement: snap straight to the final spot, nothing to glide
           // from.
           caret.el.style.transition = "none";
-          caret.el.style.left = x + "px";
-          caret.el.style.top = caretTop + "px";
+          moveCaret(caret.el, x, caretTop);
           void caret.el.offsetWidth;
           caret.el.style.transition = "";
         } else if (lineChanged) {
@@ -11602,20 +11713,18 @@
           // to the line's left edge (>= 0) so it never starts out in the margin
           // when the racer wrapped right to the first character.
           caret.el.style.transition = "none";
-          caret.el.style.left = Math.max(0, x - r.width) + "px";
-          caret.el.style.top = caretTop + "px";
+          moveCaret(caret.el, Math.max(0, x - r.width), caretTop);
           void caret.el.offsetWidth;
           caret.el.style.transition = "";
-          caret.el.style.left = x + "px"; // glides forward onto the new line
+          moveCaret(caret.el, x, caretTop); // glides forward onto the new line
         } else {
-          caret.el.style.left = x + "px";
-          caret.el.style.top = caretTop + "px";
+          moveCaret(caret.el, x, caretTop);
         }
         caret.lastTop = caretTop;
         caret.el.style.display = lineVisible ? "" : "none";
         const color = getEmojiColor(p.emoji);
         if (color) caret.el.style.background = color;
-        caret.emoji.textContent = p.emoji || "🚀";
+        setText(caret.emoji, p.emoji || "🚀");
       });
       for (const [sessionId, caret] of ghostCarets) {
         if (!seen.has(sessionId)) { caret.el.remove(); ghostCarets.delete(sessionId); }
