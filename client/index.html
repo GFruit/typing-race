@@ -1648,7 +1648,7 @@
       #statusSlot[data-cta="row"] > #hostStart:not([hidden]) { left: calc(50% + 62px); transform: translateY(12px); }
       #statusSlot[data-cta="row"] #hostStartBtn { min-width: 0; padding: 9px 14px; font-size: 15px; }
     }
-    @media (min-height: 296px) and (max-width: 820px), (min-height: 296px) and (max-height: 520px) and (pointer: coarse) {
+    @media (min-height: 296px) and (max-width: 820px), (min-height: 296px) and (max-height: 450px) and (pointer: coarse) {
       #statusSlot[data-cta="row"] > #hostStart:not([hidden]) { transform: none; } /* no "Spectate" in the corner */
     }
     @media (min-height: 296px) and (max-width: 400px) {
@@ -1922,7 +1922,7 @@
        The race text scales with the window between the old 20px (narrow or
        zoomed-in windows) and 26px, and the panel widens with it so a line still
        holds about as many characters. */
-    @media (min-width: 820.02px) and (min-height: 520.02px),
+    @media (min-width: 820.02px) and (min-height: 450.02px),
            (min-width: 820.02px) and (pointer: fine),
            (min-width: 820.02px) and (pointer: none) {
       .stage { max-width: 920px; }
@@ -1992,11 +1992,12 @@
        Two conditions, and a desktop browser matches neither, so the wide
        layout is untouched:
          - narrower than 820px, i.e. a portrait phone or a small tablet; or
-         - shorter than 520px AND driven by a coarse pointer, i.e. a phone
+         - shorter than 450px AND driven by a coarse pointer, i.e. a phone
            held sideways, which is wide enough to pass the first test but has
            nowhere near the height for the two-column layout. The pointer
            clause is what keeps a short desktop WINDOW out of this: a mouse is
-           never coarse.
+           never coarse. But some Windows PCs with a touchscreen say coarse too,
+           so the limit sits just above the largest phones (~440px) and no higher.
        The identical query string lives in JS as `compactLayout` - the two must
        stay in step, since the JS half decides where #joinBtn lives.
 
@@ -2011,7 +2012,7 @@
        The whole shell is sized `100dvh - var(--kb-inset)`, so when the
        on-screen keyboard comes up the app shrinks to the space above it rather
        than being half-covered by it. See updateKeyboardInset(). */
-    @media (max-width: 820px), (max-height: 520px) and (pointer: coarse) {
+    @media (max-width: 820px), (max-height: 450px) and (pointer: coarse) {
       /* position:fixed pins the shell to the viewport so iOS can't scroll the
          page itself out from under the keyboard - the only thing that scrolls
          is the arena (and the sheet), both of which manage it themselves. */
@@ -2400,7 +2401,7 @@
        --kb-inset so it still clears an open keyboard, matching the sheet. The
        breakpoint mirrors the short-compact-sheet query. */
     @media (max-width: 820px) and (max-height: 560px),
-           (max-height: 520px) and (pointer: coarse) {
+           (max-height: 450px) and (pointer: coarse) {
       #emojiPicker, #settingsPanel {
         /* Same 10px inset the side gutters (left/right) and the header
            clearance above use, so the card floats with an even margin rather
@@ -2435,7 +2436,7 @@
        in step, since the JS half drives the density short-circuit and the
        unread dot. */
     @media (max-width: 820px) and (max-height: 560px),
-           (max-height: 520px) and (pointer: coarse) {
+           (max-height: 450px) and (pointer: coarse) {
       html:not([data-side-link]) .sidebar-top { display: flex; padding-top: 6px; padding-bottom: 8px; }
       /* The view toggle, at the right of the always-visible top row. Icon only:
          the aria-label carries the meaning, the picture carries the rest. */
@@ -2584,7 +2585,7 @@
        by the keyboard the moment you type. The status readout is the one big
        block that can shrink without costing information (the countdown is in
        the banner too, and WPM is in the roster). */
-    @media (max-height: 520px) and (pointer: coarse) {
+    @media (max-height: 450px) and (pointer: coarse) {
       header { padding: 6px 12px; }
       h1 { font-size: 18px; }
       #statusSlot { min-height: 0; margin-bottom: 8px; }
@@ -3089,7 +3090,7 @@
        backdrop blur that size is the one place the filter gets expensive on a
        phone - so the sheet keeps just the tint there. The header strip is
        thin enough to keep its blur. */
-    @media (max-width: 820px), (max-height: 520px) and (pointer: coarse) {
+    @media (max-width: 820px), (max-height: 450px) and (pointer: coarse) {
       html[data-wall="1"] .sidebar { backdrop-filter: none; -webkit-backdrop-filter: none; }
       /* The header's blur sits on its own layer here. On the header itself it would
          make the fixed Settings and avatar panels inside it be sized by the header
@@ -3111,7 +3112,7 @@
        compact) the race background takes the whole header - except over a wall
        image, where small text needs backing and the full glass bar stays.
        Same query as "Desktop text sizes". */
-    @media (min-width: 820.02px) and (min-height: 520.02px),
+    @media (min-width: 820.02px) and (min-height: 450.02px),
            (min-width: 820.02px) and (pointer: fine),
            (min-width: 820.02px) and (pointer: none) {
       header { transition: background-color .22s ease, border-color .22s ease; }
@@ -3212,7 +3213,7 @@
       // desktop layout (the compact bottom sheet has its own toggle). Mirror
       // the JS's compactLayout query so the two never disagree.
       if (localStorage.getItem("typingRace.sidebarCollapsed") === "1" &&
-          !window.matchMedia("(max-width: 820px), (max-height: 520px) and (pointer: coarse)").matches) {
+          !window.matchMedia("(max-width: 820px), (max-height: 450px) and (pointer: coarse)").matches) {
         document.documentElement.setAttribute("data-sidebar", "collapsed");
       }
     } catch (e) { /* private mode / storage disabled: fall back to default */ }
@@ -4931,7 +4932,7 @@
     // about which shape the page is currently in. Everything in this section is
     // a no-op while it doesn't match: a desktop browser runs the same code and
     // sees the same page it always did.
-    const compactLayout = window.matchMedia("(max-width: 820px), (max-height: 520px) and (pointer: coarse)");
+    const compactLayout = window.matchMedia("(max-width: 820px), (max-height: 450px) and (pointer: coarse)");
     // Same width as the "Narrow windows" CSS block.
     const narrowBar = window.matchMedia("(max-width: 260px)");
 
@@ -4941,7 +4942,7 @@
     // must match verbatim). True at high browser zoom (a crushed viewport) and
     // on landscape phones; false on portrait phones and on a merely-narrow
     // desktop window, both of which have the height to stack.
-    const twoViewSheet = window.matchMedia("(max-width: 820px) and (max-height: 560px), (max-height: 520px) and (pointer: coarse)");
+    const twoViewSheet = window.matchMedia("(max-width: 820px) and (max-height: 560px), (max-height: 450px) and (pointer: coarse)");
 
     // A FURTHER subset: the sheet is so short (extreme browser zoom, or a very
     // short landscape phone) that even the two-view chat has no room, so the
@@ -6195,6 +6196,37 @@
     // only ever ADDS messages not yet incorporated, never rebuilds the log
     // from whatever room happens to be attached right now.
     let chatRenderedOnce = false;
+
+    // `who` is the publicId of the sender, or of the player an announcement is
+    // about. "me" is decided once, now: my sessionId may change later (see above).
+    function chatEntry(msg, state) {
+      return {
+        system: msg.system, name: msg.name, emoji: msg.emoji,
+        // Announcements start with the name, which is kept apart so it can change.
+        text: msg.system ? msg.text.slice(msg.name.length) : msg.text,
+        who: msg.aboutPlayer || state.players.get(msg.sessionId)?.publicId,
+        me: !msg.system && msg.sessionId === room.sessionId, sessionId: msg.sessionId,
+      };
+    }
+
+    // Players' current name and emoji, on their older messages too. Messages of
+    // someone who left keep the last ones. Returns whether a shown one changed.
+    function updateChatNames(state, toAdd) {
+      const players = new Map();
+      state.players.forEach((p) => players.set(p.publicId, p));
+      let changed = false;
+      const update = (msg) => {
+        const p = msg.who && players.get(msg.who);
+        if (!p || (p.name === msg.name && (msg.system || p.emoji === msg.emoji))) return false;
+        msg.name = p.name;
+        if (!msg.system) msg.emoji = p.emoji;
+        return true;
+      };
+      myVisibleChat.forEach((msg) => { if (update(msg)) changed = true; });
+      toAdd.forEach(update);
+      return changed;
+    }
+
     function renderChat(state) {
       const toAdd = [];
       // At most one cue per update, however many people arrived: one click
@@ -6222,20 +6254,17 @@
           if (msg.left) {
             // Forget them, so a later return is announced again.
             myKnownPlayers.delete(msg.aboutPlayer);
-            toAdd.push({ system: true, name: msg.name, text: msg.text });
+            toAdd.push(chatEntry(msg, state));
           } else {
             // Skip my own arrival, and anyone I already knew was here.
             if (msg.aboutPlayer === state.players.get(room.sessionId)?.publicId) continue;
             if (myKnownPlayers.has(msg.aboutPlayer)) continue;
             myKnownPlayers.add(msg.aboutPlayer);
             heardJoin = true;
-            toAdd.push({ system: true, name: msg.name, text: msg.text });
+            toAdd.push(chatEntry(msg, state));
           }
         } else {
-          // "me" is decided once, now: my sessionId may change later (see above).
-          // Emoji is baked in too, so the row keeps the sender's avatar/color
-          // even after they change it or leave.
-          toAdd.push({ system: false, name: msg.name, emoji: msg.emoji, text: msg.text, me: msg.sessionId === room.sessionId, sessionId: msg.sessionId });
+          toAdd.push(chatEntry(msg, state));
         }
       }
       if (addedAnyKey) persistSeenChatKeys();
@@ -6246,7 +6275,16 @@
       // the very first call - that one still needs to run once to paint
       // the "No messages yet" placeholder instead of leaving the panel
       // blank.
-      if (toAdd.length === 0 && chatRenderedOnce) return;
+      const renamed = updateChatNames(state, toAdd);
+      if (toAdd.length === 0 && chatRenderedOnce) {
+        if (renamed) {
+          // Nothing new, so don't pull someone who's reading back down.
+          const { scrollTop, scrollHeight, clientHeight } = chatMessages;
+          renderChatDom();
+          if (scrollHeight - scrollTop - clientHeight > 40) chatMessages.scrollTop = scrollTop;
+        }
+        return;
+      }
       chatRenderedOnce = true;
 
       if (toAdd.length > 0) {
@@ -6293,11 +6331,11 @@
           } else if (msg.system) {
             // "X joined the lobby" / "X left the lobby"
             row.className = "chat-msg chat-msg-system";
-            row.textContent = msg.text;
+            row.textContent = msg.name + msg.text;
           } else {
             row.className = "chat-msg";
             // Avatar right before the name, and the name tinted to match the
-            // sender's track color (both from the emoji baked into the msg).
+            // sender's track color.
             if (msg.emoji) {
               const emojiSpan = document.createElement("span");
               emojiSpan.className = "chat-msg-emoji";
@@ -6805,6 +6843,11 @@
         lastResults = null;
       }
       if (status !== "watching") heldResults = null; // I'm in again
+      // Only the race is over: a new name or emoji still shows.
+      heldResults?.players.forEach((p, id) => {
+        const now = live.players.get(id);
+        if (now) { p.name = now.name; p.emoji = now.emoji; }
+      });
     }
 
     watchBtn.onclick = () => {
@@ -6847,7 +6890,9 @@
         // The sidebar's "Racers" is everyone who has opted in, including those
         // in the NEXT race (tagged as such); "Watching" is everyone else.
         if (p.status === "racing" || p.status === "queued") {
-          entry.tag = p.status === "queued" ? "next race" : null;
+          // In a private room going AFK puts you in the next race by itself, so
+          // there "AFK" is the part worth telling.
+          entry.tag = p.status !== "queued" ? null : roomCode && p.afk ? "AFK" : "next race";
           rosterRacers.push(entry);
         } else {
           spectators.push(entry);
@@ -6884,7 +6929,10 @@
       // join order. Results only ever include true finishers/DNFs that
       // RaceRoom actually ranked, not mid-race AFK dropouts (which have
       // no place), so this uses `racing` rather than `leaderboardEntries`.
+      // Except in a private room, where they're still in: there they keep their
+      // "AFK" row, below everyone with a place.
       const resultsMode = state.phase === "finished";
+      if (resultsMode && roomCode) racing.push(...leaderboardEntries.filter((e) => e.afk && e.tag));
       const trackEntries = resultsMode ? racing : leaderboardEntries;
 
       // Resolve the effective track view for this render: the user's choice,
@@ -8137,7 +8185,7 @@
     // below because mode "swap" cross-fades it while the bar keeps updating.
     function paintRowLabel(row, person, index, resultsMode) {
       const label = person.name + (person.me ? " (you)" : "");
-      if (person.queued) resultsMode = false; // not in this race
+      if (person.queued || person.afk) resultsMode = false; // no place in this race
       const dnf = resultsMode && !person.finished;
       // A place is final as soon as someone finishes, so it shows right away.
       const place = !contested ? 0 : person.finished && person.place ? person.place : resultsMode ? index + 1 : 0;

@@ -678,13 +678,13 @@ export class RaceRoom extends Room {
     // botSim is already keyed by this same id (see makeBotPlayer), so the
     // ticker - which reads by sessionId - finds it directly.
     this.state.players.set(sessionId, p);
-    this.postSystemMessage(`${p.name} joined the ${this.placeName}.`, p.publicId, false);
+    this.postSystemMessage(p.name, `joined the ${this.placeName}.`, p.publicId, false);
   }
 
   /** Fully removes a bot: synced entry, registry, and all per-race scratch maps. */
   private removeBot(sessionId: string) {
     const p = this.state.players.get(sessionId);
-    if (p) this.postSystemMessage(`${p.name} left the ${this.placeName}.`, p.publicId, true);
+    if (p) this.postSystemMessage(p.name, `left the ${this.placeName}.`, p.publicId, true);
     this.state.players.delete(sessionId);
     this.botSessions.delete(sessionId);
     this.botSim.delete(sessionId);
@@ -922,7 +922,7 @@ export class RaceRoom extends Room {
         (!!browser && this.browserBySession.get(other) === browser && !this.ownerSessions.has(other)));
       for (const other of out) {
         const player = this.state.players.get(other)!;
-        this.postSystemMessage(`${player.name} was ${ban ? "banned" : "kicked"} by the host.`, player.publicId, true);
+        this.postSystemMessage(player.name, `was ${ban ? "banned" : "kicked"} by the host.`, player.publicId, true);
         this.state.players.delete(other);
         this.removedSessions.set(other, { ban });
         // Undefined if their connection had just dropped; then onReconnect does it.
@@ -979,7 +979,7 @@ export class RaceRoom extends Room {
       }
     }
 
-    this.postSystemMessage(`${player.name} joined the ${this.placeName}.`, player.publicId, false);
+    this.postSystemMessage(player.name, `joined the ${this.placeName}.`, player.publicId, false);
     this.browserBySession.set(client.sessionId, this.browserOf(options));
     if (this.isOwner(options)) this.ownerSessions.add(client.sessionId);
     this.updateHost();
@@ -1038,7 +1038,7 @@ export class RaceRoom extends Room {
     // reconnection window (see onDrop) elapses without them coming back.
     const player = this.state.players.get(client.sessionId);
     // Already gone if onJoin dropped it as a stale duplicate, or if it was kicked or banned.
-    if (player) this.postSystemMessage(`${player.name} left the ${this.placeName}.`, player.publicId, true);
+    if (player) this.postSystemMessage(player.name, `left the ${this.placeName}.`, player.publicId, true);
     this.state.players.delete(client.sessionId);
     // Forget their auto-join preference for this room; a returning client
     // re-asserts it on its next join (see onJoin).
@@ -1092,7 +1092,7 @@ export class RaceRoom extends Room {
     this.state.hostId = next;
     this.hostPublicId = player?.publicId ?? "";
     // Marked `left` with nobody attached, so clients always show it.
-    if (isNews) this.postSystemMessage(`${player!.name} is now the host.`, "", true);
+    if (isNews) this.postSystemMessage(player!.name, "is now the host.", "", true, this.state.hostId);
   }
 
   /** Puts a player in the race being set up, or in the next one if it's too late. */
@@ -1451,10 +1451,11 @@ export class RaceRoom extends Room {
    * announcement of its own arrival, or of someone who was already here (see
    * client/index.html's `myKnownPlayers`).
    */
-  private postSystemMessage(text: string, aboutPlayer: string, left: boolean) {
+  private postSystemMessage(name: string, what: string, aboutPlayer: string, left: boolean, sessionId = "") {
     const msg = new ChatMessage();
-    msg.name = "System";
-    msg.text = text;
+    msg.name = name;
+    msg.sessionId = sessionId;
+    msg.text = `${name} ${what}`;
     msg.sentAt = Date.now();
     msg.system = true;
     msg.left = left;

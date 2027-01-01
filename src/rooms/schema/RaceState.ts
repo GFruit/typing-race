@@ -95,14 +95,15 @@ export class Player extends Schema {
 
 /** One chat message. Sanitized server-side; see RaceRoom's "sendChat" handler. */
 export class ChatMessage extends Schema {
-  @type("string") sessionId: string = ""; // lets clients tell "is this me" for styling; only meaningful for a real (non-system) message
+  @type("string") sessionId: string = ""; // the sender. On announcements only set for "is now the host"
+  /** The sender's name when it was sent, or of the player an announcement's `text` starts with. */
   @type("string") name: string = "";
   /**
    * The sender's avatar at send time (see RaceRoom's "sendChat"), so the
    * client can show it before the name and tint the name to match the
-   * racer's track color. Baked in per-message rather than looked up live, so
-   * it stays correct even after the sender changes emoji or leaves. Empty for
-   * system announcements.
+   * racer's track color. While the sender is here, clients show their current
+   * name and emoji instead; these are for after they leave. Empty for system
+   * announcements.
    */
   @type("string") emoji: string = "";
   @type("string") text: string = "";

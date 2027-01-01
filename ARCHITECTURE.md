@@ -4328,3 +4328,10 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   on the right and the place key on the left, as in the lobby (not on screens under 296px high). Client-only.
 - 2027-01-01: Your place key left of the WPM is at its final spot from the moment you finish, instead of moving left when the
   race ends (not on screens under 296px high). Client-only.
+- 2027-01-01: In a private room, someone who went AFK keeps saying "AFK" through the results, in the tracks and the sidebar,
+  instead of "next race": everyone there is in the next race anyway. Client-only.
+- 2027-01-01: The sidebar stays at 150% zoom on touchscreen PCs: the compact layout's height limit for touchscreens is now 450px
+  (was 520), just above the largest phones held sideways. Client-only.
+- 2027-01-01: Fixed: changing your emoji or name while your lobby results are up now shows on the tracks too. Client-only.
+- 2027-01-01: Changing your name or emoji also updates your older chat messages and announcements ("X joined the lobby"), for
+  everyone. Messages of players who left keep the last name and emoji they had.
