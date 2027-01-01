@@ -14,8 +14,8 @@ race state and stats; clients only send *intents* (e.g. "I want to race",
 - **Server:** Colyseus 0.17 (Node.js). Authoritative multiplayer framework.
   Chosen for built-in rooms, automatic state sync (server mutates state → deltas
   auto-broadcast to clients), and matchmaking. Docs: https://docs.colyseus.io
-- **Client:** Plain HTML + JS via the `@colyseus/sdk` browser build (CDN, no build
-  step) for now. Deliberately framework-free so the game logic stays the focus.
+- **Client:** Plain HTML + JS via the `@colyseus/sdk` browser build (our own copy in
+  `client/`, no build step) for now. Deliberately framework-free so the game logic stays the focus.
   Can migrate to SvelteKit/React later; the SDK is framework-agnostic.
 - **Transport:** WebSockets (Colyseus default). Server listens on port `2567`.
 
@@ -32,7 +32,8 @@ race state and stats; clients only send *intents* (e.g. "I want to race",
 │        └─ RaceState.ts   the SYNCHRONIZED state (players, phase)
 └─ client/
    ├─ index.html       the whole client for now (HTML + CSS + JS in one file)
-   └─ preview.png      the picture shown with a shared link
+   ├─ preview.png      the picture shown with a shared link
+   └─ colyseus-sdk-<version>.js   the Colyseus client library, unchanged from npm
 ```
 
 ## Core model
@@ -4357,3 +4358,5 @@ The scaffold may instead generate the older `@colyseus/tools` style with
 - 2027-01-01: People watching a race see "Next race in ~15" instead of "Race in progress" (in a private room "Race ends in
   ~15", as the host decides when the next one starts). The server estimates it from how long the slowest racer still needs at
   their speed so far (`tickRaceEstimate`), and sends it in `countdown`.
+- 2027-01-01: The Colyseus client library is served from our own server instead of unpkg.com. The site no longer breaks when
+  unpkg is down or blocked, or when a new version comes out. Update the copy together with the server's Colyseus.

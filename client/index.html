@@ -21,10 +21,11 @@
 
   <!--
     Colyseus client SDK (browser build, no bundler needed).
-    Exposes a global `Colyseus`. Keep this version in sync with the server
-    (server is 0.17, so we use the ^0.17 client).
+    Exposes a global `Colyseus`. Our own copy of dist/colyseus.js from the npm
+    package @colyseus/sdk. Keep its version in sync with the server (0.17); to
+    update, add the new file under its new name (browsers keep the old one forever).
   -->
-  <script src="https://unpkg.com/@colyseus/sdk@^0.17.0/dist/colyseus.js"></script>
+  <script src="/colyseus-sdk-0.17.43.js"></script>
 
   <!-- IBM Plex (Google Fonts): Sans for the interface, Mono for text you type.
        Degrades to the platform fonts if this fails to load. -->

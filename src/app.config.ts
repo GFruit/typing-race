@@ -43,6 +43,24 @@ function sendPage(req: express.Request, res: express.Response, kind: PageKind) {
   res.send(page.zipped);
 }
 
+/**
+ * Sends the Colyseus client library, compressed (440 KB -> 80 KB). Its version is in
+ * the file name, so browsers can keep it for good.
+ */
+const sdks = new Map<string, Buffer>();
+function sendSdk(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const file = path.join(path.dirname(PAGE), path.basename(req.path));
+  if (!fs.existsSync(file)) return next();
+  res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+  res.vary("Accept-Encoding");
+  if (!req.acceptsEncodings("gzip")) return res.sendFile(file, { cacheControl: false });
+  let zipped = sdks.get(file);
+  if (!zipped) sdks.set(file, zipped = zlib.gzipSync(fs.readFileSync(file), { level: 9 }));
+  res.type("js");
+  res.setHeader("Content-Encoding", "gzip");
+  res.send(zipped);
+}
+
 // Dead-connection detection via ping/pong. This is the ONLY way we notice a
 // client that vanished ABRUPTLY (a crash, an incognito teardown, or - behind a
 // proxy like Render that holds the dead upstream socket - a close whose signal
@@ -101,6 +119,7 @@ export const server = defineServer({
       sendPage(req, res, "room");
     });
     app.get(["/", "/index.html"], (req, res) => sendPage(req, res, "lobby"));
+    app.get(/^\/colyseus-sdk-[\d.]+\.js$/, sendSdk);
     app.use(express.static(path.dirname(PAGE)));
   },
 });
