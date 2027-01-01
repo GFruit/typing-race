@@ -5971,9 +5971,7 @@
     const START_HINT_TEXT = {
       ready: ["Type the text above as fast as you can when the race starts", "Type the text above when the race starts",
         "Type the text above", "Type the text"],
-      // In a private room the host decides when it starts.
-      queued: [...(roomCode ? [] : ["You're in the next race, it starts right after this one"]),
-        "You're in the next race", "In the next race", "Next race"],
+      queued: ["You're in the next race", "In the next race", "Next race"],
       go: ["Start typing the text above!", "Start typing!", "Type!"],
     };
     function setStartHint(mode) {
