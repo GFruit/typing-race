@@ -70,8 +70,7 @@
  *
  * Next-race scope (this file, added on top): the "queued" status.
  *   - Opting in is never refused. When you can't be added to the race being set
- *     up - a live race, a results screen, or a countdown with
- *     JOIN_CUTOFF_SECONDS or less to go (see `acceptsNewRacers()`) -
+ *     up - during a live race or a results screen (see `acceptsNewRacers()`) -
  *     `setStatus({racing:true})` makes you "queued": you sit the current race
  *     out and `promoteQueuedRacers()` moves you into the next one when the room
  *     settles back to "waiting".
@@ -175,10 +174,6 @@ function isEmoji(s: string): boolean {
   }
   return hasPictographic;
 }
-// With this many seconds or less left on the countdown, opting in puts you in
-// the NEXT race ("queued") instead, so nobody is dropped into a race with only a
-// moment's notice. Mirrored in client/index.html for the button's label.
-const JOIN_CUTOFF_SECONDS = 3;
 const RESULTS_SECONDS = 3;
 const RACE_TIMEOUT_MS = 60_000;
 const INACTIVITY_TIMEOUT_MS = 10_000;
@@ -375,7 +370,25 @@ export class RaceRoom extends Room {
       // Backing out is always allowed, from a live race or from the next one.
       if (!wantsToRace) {
         player.status = "watching";
+        player.playAgain = false;
         this.onRosterChanged();
+        return;
+      }
+
+      // "Next race", from someone whose race is over. Private rooms keep everyone
+      // in anyway.
+      if (player.status === "racing" && !this.isPrivate &&
+          (this.state.phase === "finished" || (this.state.phase === "racing" && player.finished))) {
+        player.playAgain = true;
+        // Don't make them sit out the results, unless an auto-joiner is still looking
+        // at theirs. (Everyone else keeps their own results up, see the client.)
+        const someoneReading = [...this.state.players].some(([id, p]) =>
+          p.status === "racing" && !p.playAgain && this.autoRaceSessions.has(id));
+        if (this.state.phase === "finished" && !someoneReading) {
+          // The race may have ended a moment ago: make sure everyone gets their results.
+          this.broadcastPatch();
+          this.endResults();
+        }
         return;
       }
 
@@ -1084,8 +1097,7 @@ export class RaceRoom extends Room {
 
   /** Puts a player in the race being set up, or in the next one if it's too late. */
   private optIn(player: Player) {
-    // A live race, a results screen, or a countdown too far along to join all
-    // mean "you're in the next one".
+    // A live race or a results screen means "you're in the next one".
     player.status = this.acceptsNewRacers() ? "racing" : "queued";
     // Stamped on opting in, not when a "queued" player is later promoted, so
     // the order is always who opted in first.
@@ -1134,13 +1146,11 @@ export class RaceRoom extends Room {
 
   /**
    * Whether opting in right now lands you in the race being set up, or only in
-   * the one after it. False once a race is live, while results are up, and in
-   * the countdown's last JOIN_CUTOFF_SECONDS.
+   * the one after it. False once a race is live and while results are up. Mirrored
+   * in client/index.html for the button's label.
    */
   private acceptsNewRacers(): boolean {
-    if (this.state.phase === "waiting") return true;
-    if (this.state.phase === "countdown") return this.state.countdown > JOIN_CUTOFF_SECONDS;
-    return false; // "racing" / "finished"
+    return this.state.phase === "waiting" || this.state.phase === "countdown";
   }
 
   /**
@@ -1237,6 +1247,7 @@ export class RaceRoom extends Room {
       p.finished = false;
       p.place = 0;
       p.afk = false;
+      p.playAgain = false;
     });
 
     // "The next race" is now this one: everyone who queued for it joins it.
@@ -1337,37 +1348,39 @@ export class RaceRoom extends Room {
     this.countdownTimer = this.clock.setInterval(() => {
       this.state.countdown--;
       if (this.state.countdown <= 0) {
-        // The results are done, so this is the moment the last race's racers
-        // decide whether they're in the next one. By default they're not:
-        // finishing returns you to spectating and you re-opt-in for the next
-        // race, so a casual player is never swept into back-to-back races
-        // without a fresh "yes". The exception is auto-join (see
-        // autoRaceSessions) and bots, who stay in.
-        this.demoteFinishedRacers();
-        // Whoever's still in after that - auto-join racers, bots, and
-        // anyone who queued during the race - is in the next race, and
-        // resetToWaiting starts it. If nobody is, the room just sits in
-        // "waiting" until someone opts in.
-        this.resetToWaiting();
+        this.endResults();
       }
     }, 1000);
+  }
+
+  /**
+   * The results are over for the room. By default the last race's racers are out:
+   * they become spectators (whose client keeps showing them their results until
+   * they press something), so nobody is swept into back-to-back races without a
+   * fresh "yes". Whoever is still in after that - "Next race", auto-join, bots and
+   * anyone who queued during the race - is in the next race, which resetToWaiting
+   * starts. If nobody is, the room sits in "waiting" until someone opts in.
+   */
+  private endResults() {
+    this.demoteFinishedRacers();
+    this.resetToWaiting();
   }
 
   /**
    * The default post-race behavior: turn the just-finished racers back into
    * spectators so racing is opt-in per race rather than sticky. Skips bots
    * (they exist to keep the field populated - see the bot tools) and anyone
-   * with auto-join on (see autoRaceSessions / the "setAutoRace" message),
-   * who are deliberately kept in for seamless back-to-back races. Only touches
+   * who pressed "Next race" or has auto-join on (see autoRaceSessions / the
+   * "setAutoRace" message). Only touches
    * "racing" - "queued" players explicitly asked for the next race, so they're
    * promoted normally by resetToWaiting's promoteQueuedRacers().
    *
-   * Called once, when the results countdown ends (see startResultsCountdown).
+   * Called once, when the results are over (see endResults).
    */
   private demoteFinishedRacers() {
     this.state.players.forEach((p, sessionId) => {
       if (p.status !== "racing") return;
-      if (this.isBot(sessionId) || this.autoRaceSessions.has(sessionId)) return;
+      if (p.playAgain || this.isBot(sessionId) || this.autoRaceSessions.has(sessionId)) return;
       p.status = "watching";
     });
   }

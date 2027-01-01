@@ -30,14 +30,14 @@
       --c-deep: #1b1d1f;      /* fields */
       --c-shell: #25282b;     /* sidebar, bottom bar */
       --c-pop: #25282b;       /* popovers, chat panel */
-      --c-strip: #25282b;     /* Auto-join strip */
+      --c-strip: #25282b;     /* sidebar's top row */
       --c-hover: #33373b;     /* strip/tab hover */
       --c-hover2: #2f3337;    /* settings row hover */
       --c-line: #3c4045;      /* hairlines, quiet buttons */
       --c-line2: #50555b;     /* stronger borders */
       --c-faint: #999da1;     /* faint text, AFK */
       --c-mute: #aeb1b4;      /* muted text, untyped quote */
-      --c-strip-ink: #b9bcbe; /* Auto-join text */
+      --c-strip-ink: #b9bcbe; /* its text */
       --c-soft: #b9bcbe;      /* secondary text */
       --c-ink3: #cfd1d1;
       --c-ink2: #dddedc;      /* quiet button text */
@@ -132,7 +132,11 @@
        position:relative anchors the popover under the button. */
     /* Right-aligned header cluster: the emoji avatar picker + the settings
        (gear) button, pushed to the right edge together. */
-    #identityBox { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+    #identityBox { margin-left: auto; display: flex; align-items: center; gap: 2px; min-width: 0; }
+    /* The name is as long as it needs to be. Only when the row is full does it
+       shorten, so the gear stays on screen. */
+    #identityBox > * { flex-shrink: 0; }
+    #identityBox > #usernameBox { flex-shrink: 1; min-width: 0; }
 
     /* Today's average WPM, leftmost in the identity cluster (just left of the
        avatar). Clicking it opens the past days. --wpm-rest is the resting number colour so the flash
@@ -433,14 +437,14 @@
     #settingsBtn:hover { transform: rotate(25deg) scale(1.1); }
     #settingsBtn:focus-visible { outline: 2px solid var(--c-info); outline-offset: 1px; }
     /* Your name in the header; clicking it edits it in place. The input lies
-       exactly over the label, which stays in the layout (invisible, mirroring
-       the typed text) so the field is always as wide as the name. */
+       exactly over the label, which stays in the layout (invisible, still with
+       the old name), so nothing moves until the new name is saved. */
     #usernameBox { position: relative; display: flex; min-width: 0; }
     #usernameDisplay {
       cursor: pointer; color: var(--c-ink); font-size: 13px; font-weight: 600;
       padding: 4px 8px; border-radius: 8px; border: 1px solid transparent;
-      max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: pre;
-      min-width: 0;
+      overflow: hidden; text-overflow: ellipsis; white-space: pre;
+      min-width: 56px; /* room to edit a very short name */
     }
     #usernameInput {
       display: none; position: absolute; inset: 0; width: 100%; margin: 0;
@@ -449,7 +453,11 @@
       color: var(--c-ink); font: inherit; font-size: 13px; font-weight: 600;
     }
     #usernameBox[data-editing="1"] #usernameInput { display: block; }
-    #usernameBox[data-editing="1"] #usernameDisplay { visibility: hidden; min-width: 48px; }
+    #usernameBox[data-editing="1"] #usernameDisplay { visibility: hidden; }
+    /* iOS zooms the page in when a field under 16px gets focus. */
+    @supports (-webkit-touch-callout: none) {
+      #usernameBox #usernameInput { font-size: 16px; padding-top: 0; padding-bottom: 0; }
+    }
     #usernameDisplay:hover { background: var(--c-line); border-color: var(--c-line2); }
     #usernameDisplay:focus-visible { outline: 2px solid var(--c-info); outline-offset: 1px; }
     #emojiBox { position: relative; }
@@ -560,8 +568,8 @@
     /* Settings popover, opened by the header gear. Anchored to the button's
        right edge so it stays on-screen. Laid out as titled groups (Profile /
        Race view / Sound) sharing one row rhythm: every setting is a
-       label + hint on the left and its control on the right, so the panel
-       scans as a single list rather than a stack of one-off widgets.
+       label on the left and its control on the right, so the panel scans as a
+       single list. No descriptions: whatever a label can't say is its tooltip.
        Scrolls internally (with the shared thin scrollbar) on short viewports
        instead of running off the bottom of the screen. */
     #settingsPanel {
@@ -621,9 +629,7 @@
     .settings-row-toggle:hover { background: var(--c-hover2); }
     .settings-field { padding: 8px 0 10px; }
     .settings-label { display: block; font-size: 13px; color: var(--c-ink); font-weight: 600; }
-    .settings-hint { font-size: 11px; color: var(--c-mute); line-height: 1.4; margin-top: 2px; }
-    /* Hints inside a full-width field sit between the label and the control. */
-    .settings-field .settings-hint { margin: 2px 0 8px; }
+    .settings-field > .settings-label { margin-bottom: 7px; }
     .settings-text { min-width: 0; }
 
     /* Name + avatar as one composite field: the avatar button on the left, the
@@ -698,7 +704,6 @@
     .bg-preview[data-has="1"]::before { content: ""; }
     .bg-drop-body { flex: 1; min-width: 0; }
     .bg-drop-title { font-size: 12px; color: var(--c-ink3); font-weight: 600; }
-    .bg-drop-sub { font-size: 11px; color: var(--c-faint); margin-top: 1px; }
     .bg-clear {
       flex-shrink: 0; width: 26px; height: 26px; padding: 0; cursor: pointer;
       display: grid; place-items: center; font-size: 12px; line-height: 1;
@@ -821,14 +826,6 @@
     #soundVolumeSlider:focus-visible { outline: 2px solid var(--c-info); outline-offset: 4px; }
     #soundVolumeRow[data-enabled="0"] #soundVolumeSlider,
     #soundVolumeRow[data-enabled="0"] #soundVolumeSlider::-webkit-slider-thumb { cursor: not-allowed; }
-
-    /* Closing note: there's no Save button anywhere in here (every control
-       commits on change, the name on blur/Enter/close), so the panel says so
-       rather than leaving people hunting for one. */
-    .settings-foot {
-      border-top: 1px solid var(--c-line); margin-top: 8px; padding: 10px 2px 2px;
-      font-size: 11px; color: var(--c-faint); text-align: center;
-    }
 
     /* Twitch-style layout: main content (quote) fills the remaining space,
        the sidebar (lobby controls + player lists) hugs the right edge. Fills
@@ -996,6 +993,49 @@
       content: "WPM"; display: inline-block; width: 40px; margin: 0 -48px 0 8px; text-align: left;
       font-size: 14px; letter-spacing: .06em; opacity: .65;
     }
+    /* Places (placeBadge): a key in gold, silver or bronze for the top three, a
+       quiet tile for the rest. Sized in em, and it never makes its row taller. */
+    .place {
+      display: inline-flex; align-items: center; justify-content: center;
+      box-sizing: border-box; min-width: 1.95em; height: 1.55em; margin: -.4em .6em -.4em 0; padding: 0 .35em;
+      flex-shrink: 0; vertical-align: middle; border-radius: .42em; background: rgba(127, 127, 127, .22);
+      font-size: 12px; line-height: 1; font-weight: 700; letter-spacing: 0; font-variant-numeric: tabular-nums;
+    }
+    .place[data-medal] {
+      background: linear-gradient(var(--m-hi), var(--m-key)); color: var(--m-ink);
+      box-shadow: 0 .17em 0 var(--m-lip), inset 0 1px 0 rgba(255, 255, 255, .45);
+    }
+    .place[data-medal="1"] { --m-hi: #ffdd75; --m-key: #efb52e; --m-lip: #94660c; --m-ink: #3a2600; }
+    .place[data-medal="2"] { --m-hi: #eef1f4; --m-key: #bcc4cc; --m-lip: #747d87; --m-ink: #23282e; }
+    .place[data-medal="3"] { --m-hi: #eeb185; --m-key: #c98250; --m-lip: #74421f; --m-ink: #2c1300; }
+    /* Rides on the start of a racer's track, as the avatar does on its end, so the
+       name never moves when a place comes in. */
+    .racer-place { position: absolute; left: 0; top: 50%; transform: translate(-50%, calc(-50% - 1px)); }
+    .racer-place .place { display: flex; margin: 0; }
+    /* Solid, unlike in the sidebar: the track runs underneath. */
+    .racer-place .place:not([data-medal]) { background: var(--k-key); color: var(--k-key-ink); box-shadow: 0 .17em 0 rgb(var(--k-lip)); }
+    /* Sidebar: keeps the spot for someone who's still typing. */
+    .place:empty { opacity: .5; }
+    .dnf { margin-left: 6px; font-size: .85em; font-weight: 600; opacity: .65; }
+
+    /* My own place ("1st") once I'm done, left of my WPM. Out of the flow, so the
+       number stays centered. */
+    #myPlace:empty { display: none; }
+    #myPlace { position: absolute; display: inline-flex; transform: translateX(calc(-100% - .7em)); font-size: .8em; }
+    #myPlace .place { height: 1.22em; min-width: 1.9em; margin: 0; padding: 0 .4em; font-size: 1em; border-radius: .3em; }
+    #myPlace .place[data-medal] { box-shadow: 0 .12em 0 var(--m-lip), inset 0 1px 0 rgba(255, 255, 255, .45); }
+    #myPlace small { margin-left: .06em; font-size: .52em; }
+    #myPlace .crown {
+      position: absolute; left: 50%; top: -.5em; width: .95em; height: .66em; margin-left: -.475em;
+      filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35));
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      #myPlace .place, .racer-place .place { animation: place-in .4s cubic-bezier(.3, 1.6, .5, 1) backwards; }
+      #myPlace .crown { animation: crown-in .45s .22s cubic-bezier(.3, 1.5, .5, 1) backwards; }
+    }
+    @keyframes place-in { from { transform: scale(.3); opacity: 0; } }
+    @keyframes crown-in { from { transform: translateY(-.7em) rotate(-18deg); opacity: 0; } }
+
     /* My live rank during a grouped race. Takes no width either. */
     #bigReadout .readout-number[data-rank]::after {
       content: attr(data-rank); display: inline-block; width: 110px; margin: 0 -120px 0 10px; text-align: left;
@@ -1175,7 +1215,7 @@
     }
     /* Idled out mid-race: row stays in place (not removed/reshuffled), just
        dimmed, with the bar going gray and "AFK" where wpm normally shows. */
-    .racer-row.afk { opacity: .55; }
+    .racer-row.afk, .racer-row.queued { opacity: .55; }
     .racer-fill.afk { background: var(--c-faint); }
 
     /* The quote block is centered as a whole within the arena, but its lines
@@ -1370,6 +1410,8 @@
     }
     #typeInput::placeholder { color: var(--c-faint); }
     #typeInput:focus { border-color: var(--c-mute); }
+    /* I'm in the next race and watching this one: the box is there, but not in use. */
+    #inputWrap[data-queued="1"] #typeInput { opacity: .55; }
 
     /* The Leave control that sits inside the typing input on the compact "race
        bar" (keyed off <html data-race-bar>); hidden otherwise. Matches the
@@ -1406,16 +1448,15 @@
 
     /* Centered over the (empty) box. No background: the box behind it holds
        nothing to mask, so leaving it clear keeps the border - brighter when
-       focused - fully visible even through the "go" blink. Sans font, not the input's
-       monospace, so the longer "get ready" line fits a narrow phone. */
+       focused - fully visible even through the "go" blink. */
     #startHint {
       display: none; position: absolute; top: 1px; right: 1px; bottom: 1px; left: 1px;
       align-items: center; justify-content: center; text-align: center;
       padding: 0 12px; white-space: nowrap; pointer-events: none;
       font-size: 13px; font-weight: 600; letter-spacing: .01em;
     }
-    /* Before the race: a calm, muted prompt. */
-    #startHint[data-mode="ready"] { display: flex; color: var(--c-mute); }
+    /* During the countdown: how to play, as a quiet placeholder. */
+    #startHint:is([data-mode="ready"], [data-mode="queued"]) { display: flex; color: var(--c-mute); }
     /* Idle once live: an amber nudge that blinks a few times to pull the eye,
        then holds static until the first keystroke. Amber, not the error red -
        nothing's wrong, the racer just hasn't started. */
@@ -1509,9 +1550,12 @@
        looks. (Compact layouts keep it in #mobileBar; see placeJoinButton.) It
        must never change the slot's 74px height, so nothing below it shifts:
          - idle, or watching a race: the button alone, centered
-         - watching a countdown:     beside the number (data-cta="row")
+         - watching a countdown or race: right of the number, which stays centered
+           (data-cta="row")
          - results as a spectator:   under the "Next race in" line
          - in for the next race:      same spot, muted
+         - my results: "Next race", right of my WPM (which stays centered), with
+           "Spectate" (#watchBtn) in the corner
          - racing: a small quiet "Spectate" in the panel's top-right corner, so
            the countdown/WPM has the center and it can't be hit by a double
            click on "Join Race". */
@@ -1522,9 +1566,15 @@
     #statusSlot .btn:not([data-state="racing"]) { --travel: 5px; }
     #statusSlot .btn:focus-visible { outline-offset: 2px; }
     #statusSlot:has(> #joinBtn) { gap: 8px; }
-    #statusSlot[data-cta="row"]:has(> #joinBtn) { flex-direction: row; gap: 28px; }
-    /* So the button beside it doesn't shift with the caption's length. */
-    #statusSlot[data-cta="row"] > #joinBtn, #statusSlot[data-cta="row"]:has(> #joinBtn) > #bigReadout { min-width: 150px; }
+    #statusSlot[data-cta="row"] > #joinBtn[data-state="idle"] { position: absolute; left: calc(50% + 110px); min-width: 150px; }
+    @media (max-width: 1100px) {
+      #statusSlot[data-cta="row"] > #joinBtn[data-state="idle"] { left: calc(50% + 80px); min-width: 120px; padding: 12px 11px; font-size: 14px; }
+    }
+    /* So "Start race" doesn't shift with the length of the line under my WPM. */
+    #statusSlot[data-cta="row"]:has(> #hostStart:not([hidden])) > #bigReadout { min-width: 150px; }
+    @media (min-width: 821px) { /* room for my place, left of the number */
+      #statusSlot[data-cta="row"]:has(> #hostStart:not([hidden])) > #bigReadout:has(#myPlace:not(:empty)) { margin-left: 64px; }
+    }
     /* The button replaces the idle line: "waiting" told newcomers to sit and
        wait, when one person joining is all it takes to start a race. */
     #statusSlot:has(> #joinBtn) #phaseBanner[data-phase="waiting"] { display: none !important; }
@@ -1532,23 +1582,30 @@
       position: absolute; top: 12px; right: 12px;
       min-width: 0; padding: 6px 12px; border-radius: 8px; font-size: 12px;
     }
+    #watchBtn[hidden] { display: none; }
+    /* Vertically it stays where the slot would put it. Further right when there's
+       text beside or a long line under the number. */
+    #statusSlot .btn[data-state="again"] { position: absolute; left: calc(50% + 110px); min-width: 150px; }
+    #statusSlot:has(> #bigReadout[data-standing="1"]) .btn[data-state="again"] { left: calc(50% + 185px); }
+    /* My place mirrors the button, with the number alone in the middle. */
+    #statusSlot:has(> .btn[data-state="again"]) #myPlace { right: calc(50% + 110px); transform: none; }
+    @media (max-width: 1000px) {
+      /* Lower, clear of "Spectate". */
+      #statusSlot .btn[data-state="again"] { left: calc(50% + 62px); min-width: 0; padding: 9px 14px; font-size: 15px; transform: translateY(12px); }
+      #statusSlot:has(> #bigReadout[data-standing="1"]) .btn[data-state="again"] { left: calc(50% + 100px); }
+      #statusSlot:has(> .btn[data-state="again"]) #myPlace { right: calc(50% + 62px); }
+    }
 
-    /* The sidebar's top row: Auto-join (in #mobileBar on compact layouts), plus whichever icon buttons the
-       sheet needs (close / view toggle). */
+    /* The sidebar's top row: the room link, plus whichever icon buttons the sheet
+       needs (close / view toggle). */
     .sidebar-top {
       flex-shrink: 0; display: flex; align-items: center; gap: 8px;
       padding-right: 12px; border-bottom: 1px solid var(--c-line);
       background: var(--c-strip);
     }
 
-    /* --- Auto-join toggle ---------------------------------------------
-       A slim opt-in strip at the top of the sidebar. Deliberately quiet when
-       off, in the sidebar's own tone, so it never
-       competes with the Join CTA in the typing panel. When ON it picks up a restrained
-       accent echo of that CTA (lit icon + the switch on the
-       right), so "I'm set to keep racing" reads at a glance without shouting.
-       Whole thing is one clickable switch. */
-    .auto-join {
+    /* The room link in that row. */
+    .side-link {
       flex: 1; min-width: 0;
       display: flex; align-items: center; gap: 8px;
       padding: 10px 4px 10px 16px;
@@ -1557,25 +1614,12 @@
       cursor: pointer; text-align: left;
       transition: background .18s ease, color .18s ease;
     }
-    .auto-join:hover:not(:disabled) { background: var(--c-hover); color: var(--c-ink3); }
-    .auto-join:focus-visible { outline: 2px solid var(--c-info); outline-offset: -2px; }
-    .auto-join:disabled { opacity: .4; cursor: default; }
-    .auto-join .ac-icon {
+    .side-link:hover:not(:disabled) { background: var(--c-hover); color: var(--c-ink3); }
+    .side-link:focus-visible { outline: 2px solid var(--c-info); outline-offset: -2px; }
+    .side-link .ac-icon {
       flex-shrink: 0; opacity: .8;
-      transition: color .18s ease, opacity .18s ease, transform .4s ease;
     }
-    .auto-join .ac-label { flex: 1; }
-    /* The state is shown by the same .switch the Settings rows use. Here it's
-       a plain span: the whole strip is the button (and the role=switch). */
-    .auto-join .switch { cursor: inherit; }
-    /* ON: the icon takes the accent. */
-    .auto-join[aria-checked="true"] { color: var(--c-ink); }
-    .auto-join[aria-checked="true"] .ac-icon { color: var(--c-accent); opacity: 1; }
-    /* Flipping it on gives the "repeat" icon one quiet spin - literal for a
-       beat, then still. Reversed when switching off. Motion-safe only. */
-    @media (prefers-reduced-motion: no-preference) {
-      .auto-join[aria-checked="true"] .ac-icon { transform: rotate(360deg); }
-    }
+    .side-link .ac-label { flex: 1; }
 
     /* "Create room": the page's second action after Play. In the header above the
        race view, just left of the sidebar (320px, plus the arena's 24px padding).
@@ -1589,7 +1633,7 @@
     .btn-corner:focus-visible { outline: 2px solid var(--c-info); outline-offset: 2px; }
 
     /* The host's controls in a private room, shown while they decide when to start:
-       the Start button (with who's in below it) where Play is in the lobby, and
+       the Start button where Play is in the lobby, and
        the invite link in the typing box's place. */
     #hostStart { display: flex; flex-direction: column; align-items: center; gap: 10px; }
     #hostStart[hidden], #roomInvite[hidden] { display: none; }
@@ -1601,7 +1645,6 @@
     #hostStartBtn { min-width: 170px; padding: 11px 20px; }
     .btn-start:disabled { opacity: .5; cursor: default; }
     .btn-start:focus-visible { outline: 2px solid var(--c-info); outline-offset: 2px; }
-    #hostStartNote { font-size: 13px; line-height: 1; color: var(--c-mute); }
     #statusSlot[data-cta="row"]:has(> #hostStart:not([hidden])) { flex-direction: row; gap: 28px; }
     @media (max-width: 820px), (max-height: 520px) and (pointer: coarse) {
       #statusSlot[data-cta="row"]:has(> #hostStart:not([hidden])) { gap: 18px; }
@@ -1609,11 +1652,9 @@
       /* Next to the button it does need its width. */
       #statusSlot[data-cta="row"] #bigReadout[data-standing="1"] .readout-number::after { width: auto; margin: 0 0 0 5px; font-size: 12px; }
     }
-    /* The host isn't in the race: "Join race" stands beside Start, the note below
-       both. */
+    /* The host isn't in the race: "Join race" stands beside Start. */
     #statusSlot[data-cta="host"] { flex-flow: row wrap; align-content: center; gap: 10px 14px; }
     #statusSlot[data-cta="host"] #hostStart { display: contents; }
-    #statusSlot[data-cta="host"] #hostStartNote { order: 1; flex: 0 0 100%; text-align: center; }
     #statusSlot[data-cta="host"] .btn { min-width: 170px; padding: 11px 20px; }
     #roomInvite {
       display: flex; align-items: center; gap: 12px;
@@ -1634,25 +1675,16 @@
     #roomInviteLabel > span { grid-area: 1 / 1; }
     #roomInviteCopy:not([data-copied]) .invite-done, #roomInviteCopy[data-copied] .invite-idle { visibility: hidden; }
     @media (max-width: 500px) { #roomInvite { padding-left: 12px; gap: 8px; } #roomInviteLink { font-size: 13px; } }
-    html[data-theme="light"] #hostStartNote { color: var(--l-soft); }
-    html[data-ink="light"] :is(#hostStartNote, #roomInviteLink) { color: #ffffff; }
-    html[data-ink="dark"] :is(#hostStartNote, #roomInviteLink) { color: #111213; }
+    html[data-ink="light"] #roomInviteLink { color: #ffffff; }
+    html[data-ink="dark"] #roomInviteLink { color: #111213; }
 
-    /* In the lobby the sidebar's top row holds Auto-join. In a private room
-       (html[data-room]) everyone is always in, so it holds the invite link and
-       the way back to the lobby instead. */
-    #copyLinkBtn, #leaveRoomBtn, html[data-room] #autoJoinBtn, html[data-room] #createRoomBtn { display: none; }
-    html[data-room] #copyLinkBtn { display: flex; }
-    html[data-room] #leaveRoomBtn { display: grid; }
-    .side-icon {
-      display: grid; place-items: center; flex-shrink: 0;
-      width: 32px; height: 30px; padding: 0;
-      border: 0; border-radius: 8px; background: transparent;
-      color: var(--c-strip-ink); cursor: pointer;
-      transition: background .18s ease, color .18s ease;
-    }
-    .side-icon:hover { background: var(--c-hover); color: var(--c-ink3); }
-    .side-icon:focus-visible { outline: 2px solid var(--c-info); outline-offset: -2px; }
+    /* The sidebar's top row holds a private room's invite link, except for the host
+       (no html[data-side-link]), who has it in the typing panel. Without the link
+       the row is only there where a small sheet needs its buttons. */
+    #copyLinkBtn, #leaveRoomBtn, html[data-room] #createRoomBtn { display: none; }
+    html[data-side-link] #copyLinkBtn, html[data-room] #leaveRoomBtn { display: flex; }
+    html:not([data-side-link]) .sidebar-top { display: none; }
+    #leaveRoomBtn { --lip: rgb(var(--k-lip)); background: var(--k-key); color: var(--k-key-ink); }
 
     /* Roster block: "Racers" (in join order, matching the race tracks) then
        "Watching". Sized by its contents until that would leave the chat below
@@ -1716,21 +1748,21 @@
     .roster[data-density="1"] .spectators { max-height: 57px; } /* ~2 rows */
     .roster[data-density="2"] .spectators { display: none; }    /* count only */
 
-    /* Trailing label on a roster row: "next race", for someone who's in the race
-       after this one (Player.status "queued") - it stops them reading as
-       "racing right now". `.mine` is my own row, in the UI's color for me. */
+    /* Trailing label on a roster row: "host". `.mine` is my own row, in the UI's color for me. */
     .roster-tag { margin-left: 6px; font-size: 11px; color: var(--c-mute); font-weight: 600; }
     .roster-tag.mine { color: var(--c-info); }
 
-    /* Racer rows gain a right-aligned wpm/AFK/rank column when the arena's
-       tracks are hidden or collapsed to one shared track - see
-       augmentRacerRowsWithStats(). Only rows augmented that way get this
-       class, so the roster's spectator list is untouched. */
+    /* Racer rows with something at the right edge (addRowStat): "next race" for
+       someone who's in the race after this one (Player.status "queued"), or the
+       wpm/AFK when the arena's tracks are hidden or collapsed to one shared track
+       (augmentRacerRowsWithStats). */
     #racersList li.roster-row-stats {
       display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
     }
     /* Grouped races: the row where the list skips from the top 3 to the people near me. */
     #racersList li.rank-gap { margin-top: 7px; padding-top: 7px; border-top: 1px dashed var(--c-line2); }
+    #racersList li.roster-row-stats > .place { align-self: center; margin-right: 0; }
+    #racersList li.roster-row-stats > .place + .roster-row-main { flex: 1; }
     .roster-row-main { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .roster-stat {
       flex-shrink: 0; font-size: 12px; color: var(--c-soft); font-weight: 600;
@@ -1900,7 +1932,7 @@
       .sidebar li, .chat-msg, #chatInput { font-size: 15px; }
       .section-header h2, .section-count, .roster-tag { font-size: 13px; }
       .roster-stat { font-size: 14px; }
-      .auto-join { font-size: 14px; }
+      .side-link { font-size: 14px; }
       /* 3 and 2 rows at the taller 31px row (see .spectators). */
       .spectators { max-height: 93px; }
       .roster[data-density="1"] .spectators { max-height: 62px; }
@@ -2012,7 +2044,7 @@
         .btn-corner span { display: none; }
       }
       h1 { font-size: 21px; }
-      #usernameDisplay { max-width: 76px; font-size: 12px; padding: 4px 6px; }
+      #usernameDisplay, #usernameInput { font-size: 12px; padding: 4px 6px; }
       /* Tighten the WPM chip on phones so wordmark + chip + avatar + name +
          gear all still clear each other: smaller, caption under the number. */
       #wpmStat { flex-direction: column; margin-right: 2px; padding: 3px 7px; gap: 1px; }
@@ -2022,10 +2054,7 @@
       #wpmStatCap { flex-direction: row; gap: 3px; letter-spacing: 0; }
       #emojiBtn { font-size: 22px; padding: 5px 6px; }
       #settingsBtn { font-size: 19px; padding: 5px 6px; }
-      /* A name that still doesn't fit shortens, so the gear stays on screen. */
-      #identityBox { min-width: 0; }
-      #identityBox > * { flex-shrink: 0; }
-      #identityBox > #usernameBox { flex-shrink: 1; min-width: 0; }
+      h1 { flex-shrink: 0; }
       /* Upright phones: no logo, so there's room for the whole name. Everything
          starts at the left edge, with the gear kept at the right. */
       @media (max-width: 440px) {
@@ -2033,14 +2062,8 @@
         #identityBox { flex: 1; }
         #wpmStat { margin-right: 6px; }
         #settingsBox { margin-left: auto; }
-        #usernameDisplay { max-width: 100%; }
       }
-      /* Editing: 16px so iOS doesn't zoom the page, and the WPM chip and
-         "Create room" step aside to give the name the room. */
-      #usernameBox[data-editing="1"] > * { font-size: 16px; }
-      #usernameBox[data-editing="1"] #usernameDisplay { max-width: 180px; }
-      #identityBox:has(#usernameBox[data-editing="1"]) #wpmStat,
-      header:has(#usernameBox[data-editing="1"]) .btn-corner { display: none; }
+      @media (max-width: 300px) { #usernameDisplay { min-width: 0; } }
 
       /* .layout anchors the sheet and its scrim, which are positioned against
          the race area rather than the viewport so neither ever covers the
@@ -2082,6 +2105,8 @@
       #leaderboard { flex-shrink: 0; }
       .racer-name { font-size: 12px; margin-bottom: 3px; }
       .racer-track { height: 11px; }
+      .racer-place { transform: translate(-25%, calc(-50% - 1px)); } /* little room beside the track */
+      .racer-place .place { font-size: 11px; }
       .racer-emoji { font-size: 17px; }
       #sharedTrack { height: 11px; }
       .shared-caret-emoji { font-size: 22px; }
@@ -2305,6 +2330,8 @@
       }
       /* The join button is an ordinary primary button in a row here. */
       #mobileBar .btn { flex: 1; width: auto; max-width: 460px; padding: 13px; border-radius: 11px; }
+      #mobileBar #watchBtn { flex: 0 0 auto; padding: 13px 14px; }
+      html[data-race-bar="1"] #watchBtn { display: none; } /* the bar has its own way out */
       #lobbyToggle {
         position: relative; flex-shrink: 0; width: 52px;
         display: grid; place-items: center;
@@ -2312,24 +2339,6 @@
         border: 0; border-radius: 11px; cursor: pointer;
       }
       #lobbyToggle:focus-visible { outline: 2px solid var(--c-info); outline-offset: 2px; }
-      /* Auto-join stands between them: a small switch over its name. */
-      #mobileBar #autoJoinBtn {
-        flex: 0 0 68px; flex-direction: column; justify-content: center; gap: 5px;
-        padding: 0; border-radius: 11px;
-        background: var(--k-key); color: var(--k-key-ink); box-shadow: 0 3px 0 rgb(var(--k-lip));
-        font-size: 11px; line-height: 1; letter-spacing: 0; white-space: nowrap;
-      }
-      #mobileBar #autoJoinBtn:focus-visible { outline-offset: 2px; }
-      #mobileBar #autoJoinBtn .ac-icon { display: none; }
-      #mobileBar #autoJoinBtn .ac-label { order: 1; flex: none; }
-      #mobileBar #autoJoinBtn .switch { width: 30px; height: 16px; }
-      #mobileBar #autoJoinBtn .switch::after { width: 12px; height: 12px; }
-      #mobileBar #autoJoinBtn .switch[data-on="1"]::after { transform: translateX(14px); }
-      /* While I'm typing in the bar, the typing box gets its room. */
-      html[data-race-bar="1"] #mobileBar[data-typing="1"] #autoJoinBtn { display: none; }
-      /* Which leaves the sheet's top row with nothing in the lobby, until the
-         short sheets below put their own buttons there. */
-      html:not([data-room]) .sidebar-top { display: none; }
       /* Unread chat, while the sheet is closed - a dot, not a count: the exact
          number of messages you missed isn't worth a second thing to read. */
       #lobbyUnread {
@@ -2419,7 +2428,7 @@
        unread dot. */
     @media (max-width: 820px) and (max-height: 560px),
            (max-height: 520px) and (pointer: coarse) {
-      html:not([data-room]) .sidebar-top { display: flex; padding-top: 6px; padding-bottom: 8px; }
+      html:not([data-side-link]) .sidebar-top { display: flex; padding-top: 6px; padding-bottom: 8px; }
       /* The view toggle, at the right of the always-visible top row. Icon only:
          the aria-label carries the meaning, the picture carries the rest. */
       #sheetViewToggle {
@@ -2609,9 +2618,9 @@
       }
       #roomInviteCopy .invite-link { display: none; }
       #roomInviteCopy :is(svg, .invite-full) { display: block; }
-      #statusSlot #hostStartNote { order: 1; flex: 0 0 100%; text-align: center; }
-      /* Beside my result there's no room for it. It's in the chat panel too. */
+      /* Beside my result there's no room for it, so the chat panel has it here. */
       .stage:has(#bigReadout[data-visible="1"]) #roomInvite { display: none; }
+      html[data-room] #copyLinkBtn { display: flex; }
       /* The clock stands beside the number. Someone watching has none, so it would
          be on top of the text. */
       .stage:not(:has(#bigReadout[data-visible="1"])) #raceTimer { display: none; }
@@ -2633,8 +2642,9 @@
       .stage { margin-bottom: 4px; padding: 5px 14px; }
       #statusSlot { margin-bottom: 4px; }
       .stage:has(#hostStart:not([hidden])) { padding-bottom: 10px; }
-      #statusSlot #hostStartNote, #leaderboard, #bigReadout .readout-cap { display: none; }
+      #leaderboard, #bigReadout .readout-cap { display: none; }
       #bigReadout .readout-number { margin: 0; font-size: 24px; }
+      #myPlace .crown { display: none; } /* no room above the key */
       /* "WPM" beside the number instead of below it. */
       #bigReadout[data-mode="wpm"] .readout-number { white-space: nowrap; }
       #bigReadout[data-mode="wpm"] .readout-number:not([data-rank])::after {
@@ -2679,28 +2689,23 @@
     }
 
     /* --- Narrow windows (half a screen at 300% zoom and up) ---
-       Play stays the biggest button: Auto-join moves into the chat sheet's top row
-       (placeJoinButton, same width as `narrowBar`), and the name into Settings. */
+       Play stays the biggest button, and the name is only in Settings. */
     @media (max-width: 260px) {
       #usernameBox { display: none !important; }
       #mobileBar #lobbyToggle { width: 44px; }
+      #mobileBar:has(#watchBtn:not([hidden])) .btn { padding-left: 6px; padding-right: 6px; font-size: 13px; }
       .arena { padding-left: 10px; padding-right: 10px; }
       .stage { padding-left: 10px; padding-right: 10px; }
       #phaseBanner { white-space: normal; text-align: center; }
       #quote { overflow-wrap: break-word; }
-      #hostStartNote { font-size: 11px; }
       #nameCount { display: none; }
       #tapHint span { display: none; }
       .stage[data-idle="1"] #raceTimer { top: 3px; line-height: 12px; }
       /* It covers what you typed here, so it needs a background to be readable. */
       #errorNotice span { display: none; }
       html[data-race-bar="1"] #errorNotice { background: rgb(var(--k-field)); }
-      html:not([data-room]) .sidebar-top { display: flex; }
-      .sidebar-top .auto-join { padding: 10px 4px; }
-      .sidebar-top .auto-join .ac-icon { display: none; }
-      .sidebar-top #autoJoinBtn .switch { width: 30px; height: 16px; }
-      .sidebar-top #autoJoinBtn .switch::after { width: 12px; height: 12px; }
-      .sidebar-top #autoJoinBtn .switch[data-on="1"]::after { transform: translateX(14px); }
+      .sidebar-top .side-link { padding: 10px 4px; }
+      .sidebar-top .side-link .ac-icon { display: none; }
       .emoji-group-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
     }
     @media (max-width: 260px) and (max-height: 295px) {
@@ -2729,12 +2734,12 @@
       .roster #chatSwitch .switch { flex-shrink: 0; width: 30px; height: 16px; }
       .roster #chatSwitch .switch::after { width: 12px; height: 12px; }
       .roster #chatSwitch .switch[data-on="1"]::after { transform: translateX(14px); }
-      /* The sheet's top row: icons only. Auto-join's is red while it's on. */
+      /* The sheet's top row: icons only. */
       .sidebar-top { gap: 4px; padding-right: 8px; }
       #sheetClose { margin-left: 8px; }
-      .sidebar-top .auto-join { justify-content: center; padding: 10px 0; }
-      .sidebar-top .auto-join .ac-icon { display: block; }
-      .sidebar-top .auto-join :is(.ac-label, .switch), .sidebar-top #autoJoinBtn .switch { display: none; }
+      .sidebar-top .side-link { justify-content: center; padding: 10px 0; }
+      .sidebar-top .side-link .ac-icon { display: block; }
+      .sidebar-top .side-link .ac-label { display: none; }
     }
 
     /* Touch devices at any width: hover transforms stick after a tap and read
@@ -2829,15 +2834,12 @@
     html[data-theme="light"] #wpmStatCap { color: var(--l-soft); }
 
 
-    /* Auto-join toggle, light theme. */
+    /* The sidebar's top row, light theme. */
     html[data-theme="light"] .sidebar-top { background: transparent; }
-    html[data-theme="light"] .auto-join {
+    html[data-theme="light"] .side-link {
       background: var(--l-shell); color: var(--l-soft); border-bottom-color: var(--l-line);
     }
-    html[data-theme="light"] .auto-join:hover:not(:disabled) { background: var(--l-inset); color: var(--l-ink); }
-    html[data-theme="light"] .auto-join[aria-checked="true"] { color: var(--l-ink); }
-    html[data-theme="light"] .side-icon { color: var(--l-soft); }
-    html[data-theme="light"] .side-icon:hover { background: var(--l-inset); color: var(--l-ink); }
+    html[data-theme="light"] .side-link:hover:not(:disabled) { background: var(--l-inset); color: var(--l-ink); }
 
 
     /* Sidebar collapse controls, light theme. */
@@ -2933,15 +2935,15 @@
     html[data-ink="dark"] #typeInput::placeholder { color: #55585b; }
     html[data-theme="light"] #typeInput:focus { border-color: var(--l-soft); }
     html[data-theme="light"] #errorNotice { color: var(--l-bad); }
-    html[data-theme="light"] #startHint[data-mode="ready"] { color: var(--l-soft); }
+    html[data-theme="light"] #startHint:is([data-mode="ready"], [data-mode="queued"]) { color: var(--l-soft); }
     html[data-theme="light"] #startHint[data-mode="go"] { color: var(--l-warn); }
     /* Adaptive ink for the prompt in the empty box, same as #quote's placeholder
        line: the box's fill fades with the panel, so the prompt sits on the wall
        too. The "go" nudge keeps an amber in each ink, picked for that ground.
        After the light-theme rules so it wins in either theme. */
-    html[data-ink="light"] #startHint[data-mode="ready"] { color: #c4c6c6; }
+    html[data-ink="light"] #startHint:is([data-mode="ready"], [data-mode="queued"]) { color: #c4c6c6; }
+    html[data-ink="dark"] #startHint:is([data-mode="ready"], [data-mode="queued"]) { color: #3f4245; }
     html[data-ink="light"] #startHint[data-mode="go"] { color: #f2cf63; }
-    html[data-ink="dark"] #startHint[data-mode="ready"] { color: #3f4245; }
     html[data-ink="dark"] #startHint[data-mode="go"] { color: var(--l-warn); }
 
     /* --- Sidebar, roster, chat --------------------------------------------- */
@@ -2988,9 +2990,7 @@
     html[data-theme="light"] .settings-group-title { color: var(--l-faint); }
     html[data-theme="light"] .settings-row-toggle:hover { background: var(--l-inset); }
     html[data-theme="light"] .settings-label { color: var(--l-ink); }
-    html[data-theme="light"] .settings-hint { color: var(--l-soft); }
     html[data-theme="light"] .settings-subrow { border-left-color: var(--l-line); }
-    html[data-theme="light"] .settings-foot { color: var(--l-faint); border-top-color: var(--l-line); }
     html[data-theme="light"] .name-field { background: var(--l-inset); border-color: var(--l-line2); }
     html[data-theme="light"] .name-field:focus-within { border-color: var(--l-cyan); }
     html[data-theme="light"] #settingsUsername { color: var(--l-ink); }
@@ -3003,7 +3003,6 @@
     html[data-theme="light"] .bg-drop[data-drag="1"] { background: #e6eff0; border-color: var(--l-cyan); }
     html[data-theme="light"] .bg-preview { background-color: var(--l-inset); border-color: var(--l-line); color: var(--l-faint); }
     html[data-theme="light"] .bg-drop-title { color: var(--l-ink); }
-    html[data-theme="light"] .bg-drop-sub { color: var(--l-faint); }
     html[data-theme="light"] .bg-clear { background: var(--l-line); color: var(--l-ink); border-color: var(--l-line2); }
     html[data-theme="light"] .bg-clear:hover { background: var(--l-line2); }
     html[data-theme="light"] .bg-url { background: var(--l-card); border-color: var(--l-line2); color: var(--l-ink); }
@@ -3061,7 +3060,7 @@
        and roster, never as detail). Blur strength is --chrome-frost, the raw
        Frost slider (0..1) - the one "how glassy" knob - unlike --panel-frost it
        isn't zeroed by a solid panel. Join/Send/inputs keep their own fills.
-       The sidebar's opaque sub-surfaces (the Auto-join row, the chat
+       The sidebar's opaque sub-surfaces (the top row, the chat
        .panel) go clear so the glass shows through them too. No
        image set = nothing here applies, the solid chrome is unchanged. */
     html[data-wall="1"] header,
@@ -3073,7 +3072,7 @@
     html[data-wall="1"] header { background: var(--head-fill); border-bottom-color: var(--head-line); }
     html[data-wall="1"] .sidebar { background: rgba(var(--k-glass), .84); border-left-color: rgba(255, 255, 255, .10); border-top-color: rgba(255, 255, 255, .10); }
     html[data-wall="1"] .sidebar-top,
-    html[data-wall="1"] .auto-join:not(:hover) { background: transparent; }
+    html[data-wall="1"] .side-link:not(:hover) { background: transparent; }
     html[data-wall="1"] .panel { background: transparent; }
     html[data-wall="1"][data-theme="light"] { --head-line: rgba(0, 0, 0, .14); }
     html[data-wall="1"][data-theme="light"] .sidebar { border-left-color: rgba(0, 0, 0, .14); border-top-color: rgba(0, 0, 0, .14); }
@@ -3128,7 +3127,6 @@
       header { padding-right: 16px; }
       #identityBox { width: 287px; flex: none; justify-content: flex-end; }
       #wpmStat { margin-right: auto; }
-      #usernameDisplay { max-width: 116px; }
       html[data-wall="1"] header::before {
         backdrop-filter: blur(calc(var(--chrome-frost, 0) * 20px)) saturate(calc(1 + var(--chrome-frost, 0) * .3));
         -webkit-backdrop-filter: blur(calc(var(--chrome-frost, 0) * 20px)) saturate(calc(1 + var(--chrome-frost, 0) * .3));
@@ -3238,6 +3236,14 @@
       </svg>
       <span>Create room</span>
     </button>
+    <!-- Takes its place in a private room. -->
+    <button id="leaveRoomBtn" class="btn-corner" type="button" aria-label="Leave room" title="Back to the public lobby">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>
+        <path d="M9 21v-8h6v8"/>
+      </svg>
+      <span>Leave room</span>
+    </button>
     <div id="identityBox">
       <!-- Today's average WPM, immediately left of your avatar. A floating +/-
            badge and a colour pulse fire whenever a fresh result moves it.
@@ -3268,7 +3274,6 @@
               <div class="settings-group-title">Profile</div>
               <div class="settings-field">
                 <label class="settings-label" for="settingsUsername">Name and avatar</label>
-                <div class="settings-hint">How you appear to everyone else in the lobby.</div>
                 <div class="name-field">
                   <button id="settingsAvatar" type="button" title="Change your racer avatar" aria-label="Change your racer avatar">🚀</button>
                   <input id="settingsUsername" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="guest" />
@@ -3283,10 +3288,9 @@
                   </button>
                 </div>
               </div>
-              <div class="settings-row settings-row-toggle" data-switch="noSaveToggle">
+              <div class="settings-row settings-row-toggle" data-switch="noSaveToggle" title="Races don't count toward your daily average">
                 <div class="settings-text">
                   <div class="settings-label">Don't save my scores</div>
-                  <div class="settings-hint">Just chill: races won't count toward your daily average, and it's hidden from the header.</div>
                 </div>
                 <button id="noSaveToggle" class="switch" type="button" role="switch" aria-label="Don't save my scores"></button>
               </div>
@@ -3296,7 +3300,6 @@
               <div class="settings-group-title">Appearance</div>
               <div class="settings-field">
                 <div class="settings-label">Theme</div>
-                <div class="settings-hint">Dark or light. Saved on this device.</div>
                 <div id="themeGroup" class="segmented" role="radiogroup" aria-label="Theme">
                   <button type="button" class="segmented-btn" data-theme-choice="dark" role="radio" aria-checked="false">
                     <span class="seg-emoji" aria-hidden="true">🌙</span>
@@ -3316,16 +3319,14 @@
                    wiring. -->
               <div class="settings-field">
                 <div class="settings-label">Background</div>
-                <div class="settings-hint">A picture or video behind the arena. Upload, paste or drop a file, or paste a link. Saved on this device.</div>
-                <div id="bgDrop" class="bg-drop" tabindex="0" role="button" aria-label="Add a background: click to upload, or paste or drop a picture or video">
+                <div id="bgDrop" class="bg-drop" title="You can also paste or drop a file here" tabindex="0" role="button" aria-label="Add a background: click to upload, or paste or drop a picture or video">
                   <div id="bgPreview" class="bg-preview" data-has="0" aria-hidden="true"></div>
                   <div class="bg-drop-body">
-                    <div class="bg-drop-title" id="bgDropTitle">Drop a file, paste, or click to upload</div>
-                    <div class="bg-drop-sub">PNG, JPG, GIF, WebP, WebM or MP4</div>
+                    <div class="bg-drop-title" id="bgDropTitle">Upload picture or video</div>
                   </div>
                   <button id="bgClear" class="bg-clear" type="button" title="Remove background" aria-label="Remove background" hidden>✕</button>
                 </div>
-                <input id="bgUrl" class="bg-url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="…or paste a link (https://…)" />
+                <input id="bgUrl" class="bg-url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Link to picture or video" />
                 <input id="bgFile" type="file" accept="image/*,video/webm,video/mp4" hidden />
                 <div id="bgDimRow" class="bg-dim-row" hidden>
                   <label class="settings-label" for="bgDim">Dim</label>
@@ -3340,7 +3341,6 @@
                    this). See applyPanelSeeThru(). -->
               <div class="settings-field">
                 <div class="settings-label">Typing panel</div>
-                <div class="settings-hint">How much of the background shows through the panel behind the text. 0% keeps it solid. Frost blurs what shows through, like frosted glass - and, with a background image set, frosts the header and sidebar too.</div>
                 <div class="bg-dim-row">
                   <label class="settings-label" for="panelSeeThru">See-through</label>
                   <input id="panelSeeThru" class="bg-dim" type="range" min="0" max="100" step="5" value="0" aria-label="Typing panel see-through" />
@@ -3362,7 +3362,6 @@
               <div class="settings-group-title">Race view</div>
               <div class="settings-field">
                 <div class="settings-label">Track display</div>
-                <div class="settings-hint">How other racers' progress is shown above the text.</div>
                 <div id="trackModeGroup" class="segmented" role="radiogroup" aria-label="Track display">
                   <button type="button" class="segmented-btn" data-mode="default" role="radio" aria-checked="false">
                     <span class="seg-glyph seg-glyph-all"><i></i><i></i><i></i></span>
@@ -3384,8 +3383,7 @@
                    ("how do we show live rank?"), so they're one 3-way choice
                    rather than two toggles that could both be on. -->
               <div class="settings-field settings-subrow" id="trackOrderField">
-                <div class="settings-label">Live positions</div>
-                <div class="settings-hint" id="trackOrderHint"></div>
+                <div class="settings-label" id="trackOrderLabel">Live positions</div>
                 <div id="trackOrderGroup" class="segmented" role="radiogroup" aria-label="Live positions">
                   <button type="button" class="segmented-btn" data-order="static" role="radio" aria-checked="false">
                     <span class="seg-glyph"><svg viewBox="0 0 26 14" aria-hidden="true">
@@ -3420,7 +3418,6 @@
                    the current Track display and nothing under "Hidden". -->
               <div class="settings-field settings-subrow" id="sharedMarkerField" hidden>
                 <div class="settings-label">Racer markers</div>
-                <div class="settings-hint">Ride a caret with the emoji above it, or sit the emoji straight on the track.</div>
                 <div id="sharedMarkerGroup" class="segmented" role="radiogroup" aria-label="Racer markers">
                   <!-- Emoji is the default marker (see sharedMarker below), so it
                        leads the group. -->
@@ -3441,43 +3438,44 @@
                   </button>
                 </div>
               </div>
-              <div class="settings-row settings-row-toggle" data-switch="ghostToggle">
+              <div class="settings-row settings-row-toggle" data-switch="ghostToggle" title="Everyone's live caret as they type">
                 <div class="settings-text">
                   <div class="settings-label">Show racers on text</div>
-                  <div class="settings-hint">See everyone's live caret as they type.</div>
                 </div>
                 <!-- EXPERIMENTAL: toggles other racers' live carets on the text -->
                 <button id="ghostToggle" class="switch" type="button" role="switch" aria-label="Show racers on text"></button>
               </div>
-              <div class="settings-row settings-row-toggle" data-switch="smoothCaretToggle">
+              <div class="settings-row settings-row-toggle" data-switch="smoothCaretToggle" title="Carets and tracks glide instead of jumping">
                 <div class="settings-text">
                   <div class="settings-label">Smooth caret motion</div>
-                  <div class="settings-hint">Carets and race tracks glide instead of jumping.</div>
                 </div>
                 <button id="smoothCaretToggle" class="switch" type="button" role="switch" aria-label="Smooth caret motion"></button>
               </div>
               <div class="settings-row settings-row-toggle" data-switch="wpmToggle">
                 <div class="settings-text">
                   <div class="settings-label">Large WPM display</div>
-                  <div class="settings-hint">Show your live speed while racing.</div>
                 </div>
                 <button id="wpmToggle" class="switch" type="button" role="switch" aria-label="Large WPM display"></button>
               </div>
-              <div class="settings-row settings-row-toggle" data-switch="warmupToggle">
+              <div class="settings-row settings-row-toggle" data-switch="warmupToggle" title="Practice the text during the countdown">
                 <div class="settings-text">
                   <div class="settings-label">Warm-up typing</div>
-                  <div class="settings-hint">Practice the text during the countdown; it clears when the race starts.</div>
                 </div>
                 <button id="warmupToggle" class="switch" type="button" role="switch" aria-label="Warm-up typing"></button>
+              </div>
+              <div class="settings-row settings-row-toggle" data-switch="autoJoinToggle" title="Stay in for the next race when one ends&#10;Always on in private rooms">
+                <div class="settings-text">
+                  <div class="settings-label">Auto-join</div>
+                </div>
+                <button id="autoJoinToggle" class="switch" type="button" role="switch" aria-label="Auto-join"></button>
               </div>
             </div>
 
             <div class="settings-group">
               <div class="settings-group-title">Sound</div>
-              <div class="settings-row settings-row-toggle" data-switch="soundToggle">
+              <div class="settings-row settings-row-toggle" data-switch="soundToggle" title="When someone joins, and on the countdown">
                 <div class="settings-text">
                   <div class="settings-label">Sound cues</div>
-                  <div class="settings-hint">A click when someone joins, and on the countdown.</div>
                 </div>
                 <button id="soundToggle" class="switch" type="button" role="switch" aria-label="Sound cues"></button>
               </div>
@@ -3498,7 +3496,6 @@
             <div class="settings-group" id="settingsTesting">
               <div class="settings-group-title">Testing</div>
               <div class="settings-field">
-                <div class="settings-hint">Fill this room with simulated players to preview a busy lobby. Only you can see this.</div>
                 <div class="test-row">
                   <label class="settings-label" for="adminRacers">Racers</label>
                   <input id="adminRacers" class="test-input" type="number" min="0" max="40" step="1" value="4" />
@@ -3520,13 +3517,12 @@
                      much its speed wobbles over the race), added as a racer or a
                      spectator. Shares the result line below with the bulk spawn. -->
                 <div class="test-subhead">Custom bot</div>
-                <div class="settings-hint">Add one bot with an exact speed. Variance is how much its pace wobbles mid-race (0% = perfectly steady).</div>
                 <div class="test-row">
                   <label class="settings-label" for="adminCustomWpm">WPM</label>
                   <input id="adminCustomWpm" class="test-input" type="number" min="10" max="250" step="5" value="90" />
                 </div>
                 <div class="test-row">
-                  <label class="settings-label" for="adminCustomVariance">Variance %</label>
+                  <label class="settings-label" for="adminCustomVariance" title="How much its pace wobbles mid-race">Variance %</label>
                   <input id="adminCustomVariance" class="test-input" type="number" min="0" max="90" step="5" value="20" />
                 </div>
                 <div class="test-row">
@@ -3542,16 +3538,14 @@
 
                 <div id="adminResult" aria-live="polite"></div>
               </div>
-              <div class="settings-row settings-row-toggle" data-switch="adminAfkToggle">
+              <div class="settings-row settings-row-toggle" data-switch="adminAfkToggle" title="Idle racers stay in the race. This room only.">
                 <div class="settings-text">
                   <div class="settings-label">Disable AFK kick</div>
-                  <div class="settings-hint">Stop idle racers being moved to spectating, so you can sit in a race while testing. This room only.</div>
                 </div>
                 <button id="adminAfkToggle" class="switch" type="button" role="switch" aria-label="Disable AFK kick" aria-checked="false"></button>
               </div>
             </div>
 
-            <div class="settings-foot">Changes save automatically</div>
           </div>
         </div>
       </div>
@@ -3570,19 +3564,20 @@
         <div id="phaseBanner"></div>
         <div id="bigReadout">
           <div class="readout-cap" id="readoutTop">Race starts in</div>
-          <div class="readout-number">0</div>
+          <div class="readout-number"><span id="myPlace"></span><span id="readoutValue">0</span></div>
           <div class="readout-cap" id="readoutBottom">WPM</div>
         </div>
         <!-- Private rooms, for the host only (see render). -->
         <div id="hostStart" hidden>
           <button id="hostStartBtn" class="btn-start" type="button">Start race</button>
-          <div id="hostStartNote"></div>
         </div>
         <!-- Desktop home of the join button; compact layouts move it into
              #mobileBar (see placeJoinButton). The badge carries the race-queue
              position ("#2") when you're in line; it's absolutely positioned so
              the label stays optically centered, badge or no badge. -->
         <button id="joinBtn" class="btn" disabled><span id="joinBtnLabel">Play!</span></button>
+        <!-- On my results, where the button above says "Next race". -->
+        <button id="watchBtn" class="btn" type="button" data-racing="1" data-state="racing" hidden><span>Spectate</span></button>
       </div>
       <div id="leaderboard">
         <div id="sharedTrack">
@@ -3646,9 +3641,8 @@
              disappears the moment the box has focus. -->
         <div id="tapHint" aria-hidden="true">Tap&nbsp;<span>anywhere&nbsp;</span>to type</div>
         <div id="errorNotice">Fix errors<span>&nbsp;to continue</span></div>
-        <!-- Centered prompt shown in the empty box: a "get ready" line before
-             the race, then a flashing nudge if the racer sits idle once it's
-             live. Text is set from setStartHint. -->
+        <!-- Flashing nudge in the empty box if the racer sits idle once the race
+             is live. Text is set from setStartHint. -->
         <div id="startHint" aria-hidden="true"></div>
         <!-- Compact "race bottom bar" only: when the layout is short the typing
              input is relocated into the mobile action bar, taking the exact slot
@@ -3671,7 +3665,7 @@
     </section>
 
     <!-- Right: sidebar. On desktop it's one column, top-down:
-         Auto-join, the roster (racers then spectators), and chat
+         the roster (racers then spectators), and chat
          filling whatever height is left - both roster and chat always visible.
          The compact bottom sheet keeps that stacked shape while it has the
          height for it. Only when the sheet is genuinely SHORT (high browser
@@ -3694,39 +3688,13 @@
             <path d="M18 6 6 18M6 6l12 12"/>
           </svg>
         </button>
-        <!-- Auto-join: keep me in for back-to-back races instead of dropping
-             back to spectating when each one ends. A per-player preference
-             (localStorage, re-sent to the server on every join and toggle), OFF
-             by default so a casual racer is never swept into the next race
-             without opting back in. A
-             real switch (role=switch/aria-checked) so it reads as a toggle, not a
-             one-shot button. -->
-        <button id="autoJoinBtn" class="auto-join" type="button" role="switch"
-                aria-checked="false" aria-label="Auto-join racing" disabled
-                title="Automatically join the next race instead of dropping to spectating when a race ends">
-          <svg class="ac-icon" viewBox="0 0 24 24" width="15" height="15" fill="none"
-               stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="17 1 21 5 17 9"/>
-            <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
-            <polyline points="7 23 3 19 7 15"/>
-            <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
-          </svg>
-          <span class="ac-label">Auto-join</span>
-          <span class="switch" aria-hidden="true"></span>
-        </button>
         <!-- Private room only. -->
-        <button id="copyLinkBtn" class="auto-join" type="button">
+        <button id="copyLinkBtn" class="side-link" type="button">
           <svg class="ac-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/>
             <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>
           </svg>
           <span id="copyLinkLabel" class="ac-label" aria-live="polite">Copy room link</span>
-        </button>
-        <button id="leaveRoomBtn" class="side-icon" type="button" aria-label="Back to the public lobby" title="Back to the public lobby">
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>
-            <path d="M9 21v-8h6v8"/>
-          </svg>
         </button>
         <!-- Short-sheet only: an icon button at the right of this
              always-visible top row that flips the sheet between its chat view
@@ -3851,7 +3819,7 @@
   </dialog>
   <div id="tooltip" popover="manual" aria-hidden="true"></div>
   <div id="mobileBar">
-    <!-- #joinBtn and #autoJoinBtn are relocated here on compact layouts. -->
+    <!-- #joinBtn is relocated here on compact layouts. -->
     <button id="lobbyToggle" type="button" aria-label="Open lobby and chat" aria-expanded="false">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.1A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/>
@@ -3875,10 +3843,6 @@
     // Rooms I created, by code: the key that makes me the host there. Kept for
     // good, so a link can be reused.
     const HOST_KEY_PREFIX = "typingRace.hostKey.";
-    // Mirrors RaceRoom.ts's JOIN_CUTOFF_SECONDS. The server decides; this only
-    // lets the join button say up front which race a click gets you into - the
-    // one being counted down to, or the one after it.
-    const JOIN_CUTOFF_SECONDS = 3;
 
     // Username: persisted in localStorage so it survives reloads, editable
     // any time via the header. First visit gets a random two-word name (and
@@ -4537,7 +4501,6 @@
     const joinBtnLabel = document.getElementById("joinBtnLabel");
     const hostStart = document.getElementById("hostStart");
     const hostStartBtn = document.getElementById("hostStartBtn");
-    const hostStartNote = document.getElementById("hostStartNote");
     const roomInvite = document.getElementById("roomInvite");
     const createRoomBtn = document.getElementById("createRoomBtn");
     const racersList = document.getElementById("racersList");
@@ -4547,11 +4510,13 @@
     const phaseBanner = document.getElementById("phaseBanner");
     const bigReadout    = document.getElementById("bigReadout");
     const readoutNumber = bigReadout.querySelector(".readout-number");
+    const readoutValue = document.getElementById("readoutValue");
+    const myPlaceEl = document.getElementById("myPlace");
     const readoutTop    = document.getElementById("readoutTop");
     const readoutBottom = document.getElementById("readoutBottom");
     const wpmToggle   = document.getElementById("wpmToggle");
     const warmupToggle = document.getElementById("warmupToggle");
-    const autoJoinBtn = document.getElementById("autoJoinBtn");
+    const autoJoinToggle = document.getElementById("autoJoinToggle");
     const raceTimer   = document.getElementById("raceTimer");
     const statusSlot  = document.getElementById("statusSlot");
     const leaderboard = document.getElementById("leaderboard");
@@ -4560,7 +4525,7 @@
     const trackModeGroup = document.getElementById("trackModeGroup");
     const trackOrderGroup = document.getElementById("trackOrderGroup");
     const trackOrderField = document.getElementById("trackOrderField");
-    const trackOrderHint  = document.getElementById("trackOrderHint");
+    const trackOrderLabel = document.getElementById("trackOrderLabel");
     const sharedMarkerGroup = document.getElementById("sharedMarkerGroup");
     const sharedMarkerField = document.getElementById("sharedMarkerField");
     const themeGroup  = document.getElementById("themeGroup");
@@ -4883,8 +4848,7 @@
       if (wpmCal.open) renderCalendar();
     }
 
-    // Called once per finished race I actually completed (see render's phase
-    // edge). Adds it to today's entry, saves, repaints.
+    // Called once per finished race I actually completed (see render). Adds it to today's entry, saves, repaints.
     function recordWpmResult(wpm) {
       if (noSave || !Number.isFinite(wpm) || wpm < 0) return;
       wpmDays = loadWpmDays(); // another tab may have added races meanwhile
@@ -4945,6 +4909,7 @@
     const sidebarTabUnread = document.getElementById("sidebarTabUnread");
     const sheetClose = document.getElementById("sheetClose");
     const raceLeaveBtn = document.getElementById("raceLeaveBtn");
+    const watchBtn = document.getElementById("watchBtn");
     const tapHintWrap = inputWrap; // #tapHint's visibility is driven off the wrapper
     const arenaEl    = document.querySelector(".arena");
     // The typing panel. It's #inputWrap's markup home (see placeInputBar) on
@@ -5100,6 +5065,7 @@
     // are what the typing guards read instead.
     let raceInputLive = false;
     let raceInputArmed = false;
+    let raceInputQueued = false; // the box is only shown because I'm in the next race
     // Warm-up typing is active right now: a racer practicing against the quote
     // during the countdown (opt-in Setting - see warmupEnabled). Read by the
     // typing guards (beforeinput/sendProgress) and the type-anywhere handler so
@@ -5134,15 +5100,9 @@
     // instant any of those events fires.
     function placeJoinButton() {
       if (compactLayout.matches) {
-        if (joinBtn.parentElement !== mobileBar) mobileBar.prepend(joinBtn);
-        // Auto-join goes with it: inside the sheet it was hidden behind the chat button.
-        // A very narrow bar has no room for it next to Play, so there it stays in the sheet.
-        if (narrowBar.matches) {
-          if (autoJoinBtn.parentElement === mobileBar) sheetClose.after(autoJoinBtn);
-        } else if (autoJoinBtn.parentElement !== mobileBar) lobbyToggle.before(autoJoinBtn);
+        if (joinBtn.parentElement !== mobileBar) mobileBar.prepend(joinBtn, watchBtn);
       } else {
-        if (autoJoinBtn.parentElement === mobileBar) sheetClose.after(autoJoinBtn);
-        if (joinBtn.parentElement !== statusSlot) statusSlot.append(joinBtn); // after the banner/readout
+        if (joinBtn.parentElement !== statusSlot) statusSlot.append(joinBtn, watchBtn); // after the banner/readout
       }
     }
 
@@ -5635,7 +5595,7 @@
       // The ghost carets are positioned from measured character boxes, so they
       // have to be redrawn whenever the text reflows under them. The window
       // "resize" event doesn't fire for a visual-viewport-only change.
-      if (room) renderGhostCarets(room.state);
+      if (room) renderGhostCarets(arenaState());
       reflowSelfCaret();
       // The window's own height just changed with the shell, so how many lines
       // it can show did too.
@@ -5734,10 +5694,8 @@
         // many whole lines fit, so re-snap the quote window to that new count.
         updateQuoteWindow();
         reflowSelfCaret();
-        // A width change can make the start prompt start/stop fitting its box;
-        // re-measure it (only meaningful while one is up).
-        const shMode = startHint.dataset.mode;
-        if (shMode === "ready" || shMode === "go") setStartHint(shMode);
+        // A width change can make the start prompt start/stop fitting its box.
+        refreshStartHint();
       });
     });
     // pageshow fires on load and on bfcache restore, where a restored context
@@ -5883,7 +5841,7 @@
     // with it off there is nothing moving on the text to follow.
     function spectatorFollowActive() {
       return showGhosts && !raceInputLive &&
-             !!room && !!room.state && room.state.phase === "racing";
+             !!room && !!room.state && arenaState().phase === "racing";
     }
 
     // The window's top line while spectating, chasing the field down the quote.
@@ -5981,9 +5939,10 @@
     typeInput.addEventListener("focus", () => { refreshTapHint(); refreshStartHint(); updateQuoteWindow(); });
     typeInput.addEventListener("blur", () => { refreshTapHint(); refreshStartHint(); });
 
-    // The centered box prompt: a static "get ready" line before the race, and a
-    // flashing "start typing" nudge once it's live but still untouched. Both are
-    // stood down while the tap hint owns the box (touch, unfocused), so the two
+    // The box prompt: how to play during the countdown (or that I'm in the next
+    // race, while I watch this one), then a flashing "start
+    // typing" nudge once the race is live but you haven't typed for a while. It
+    // stands down while the tap hint owns the box (touch, unfocused), so the two
     // never pile into the same centered slot - "Tap to type" is the more urgent
     // instruction there anyway.
     function refreshStartHint() {
@@ -5994,22 +5953,28 @@
         if (raceInputLive) {
           const idleLongEnough = raceStartAt !== 0 && Date.now() - raceStartAt >= NO_START_NOTICE_MS;
           if (idleLongEnough && !typedThisRace) mode = "go";
-        } else if (raceInputArmed) {
+        } else if (raceInputArmed && !raceInputWarmup && room && room.state.phase === "countdown") {
           mode = "ready";
+        } else if (raceInputQueued) {
+          mode = "queued";
         }
       }
       setStartHint(mode);
     }
 
-    // Each prompt has a long and a short wording. Which one shows isn't guessed
+    // The prompt has a long and shorter wordings. Which one shows isn't guessed
     // from a width breakpoint (the box width depends on the layout AND the Leave
     // icon inside it): the full line is written, and if it actually OVERFLOWS
     // the box it's swapped for the short one, which then also left-aligns
     // (data-fit="short") - a centred clipped line reads as broken, a short
     // left-aligned one as an ordinary placeholder.
     const START_HINT_TEXT = {
-      ready: ["Type the text above as soon as the race starts!", "Get ready to type!", "Get ready!"],
-      go:    ["Start typing the text above!", "Start typing!", "Type!"],
+      ready: ["Type the text above as fast as you can when the race starts", "Type the text above when the race starts",
+        "Type the text above", "Type the text"],
+      // In a private room the host decides when it starts.
+      queued: [...(roomCode ? [] : ["You're in the next race, it starts right after this one"]),
+        "You're in the next race", "In the next race", "Next race"],
+      go: ["Start typing the text above!", "Start typing!", "Type!"],
     };
     function setStartHint(mode) {
       // Touch data-mode only on a real change, so the "go" blink replays once
@@ -6164,6 +6129,7 @@
     // second already ticked, and the phase seen on the previous patch.
     let lastTickSecond = null;
     let lastPhase = null;
+    let wasFinished = null; // me.finished in the last patch, null before the first
     // Was the typing box live for us on the previous patch? Drives the auto-focus
     // of the chat composer the instant a race ends for us (see render()).
     let raceInputWasLive = false;
@@ -6513,7 +6479,7 @@
       sessionStorage.setItem(RECONNECT_TOKEN_KEY, room.reconnectionToken);
       connected = true;
       joinBtn.disabled = false;
-      autoJoinBtn.disabled = false;
+      sendAutoJoin();
 
       // A restarted server counts quoteIds from the start again, so the new
       // room's could match the old one's and skip render()'s "new race" reset,
@@ -6523,6 +6489,7 @@
       lastQuoteId = null;
       committed = "";
       typeInput.value = "";
+      lastResults = heldResults = null;
       // No typing until the first render: the new room has no quote before that.
       raceInputLive = raceInputWarmup = false;
 
@@ -6552,14 +6519,13 @@
       room.onDrop(() => {
         connected = false;
         joinBtn.disabled = true;
-        autoJoinBtn.disabled = true;
         setConnectionStatus("reconnecting");
       });
 
       room.onReconnect(() => {
         connected = true;
         joinBtn.disabled = false;
-        autoJoinBtn.disabled = false;
+        sendAutoJoin(); // it may have been switched while we were offline
         setConnectionStatus("reconnected");
       });
 
@@ -6568,7 +6534,6 @@
       room.onLeave(() => {
         connected = false;
         joinBtn.disabled = true;
-        autoJoinBtn.disabled = true;
         if (removed) return;
         // The SDK gave up its own reconnect (the server-side session is gone),
         // but we DON'T dead-end the user on a "reload to rejoin": recover
@@ -6759,7 +6724,50 @@
       }
     }
 
-    // "#64 of 112, faster than 48 players", once a grouped race is over.
+    function ordinal(n) {
+      const tens = n % 100;
+      return n + ((tens > 10 && tens < 14) || n % 10 > 3 || n % 10 === 0 ? "th" : ["st", "nd", "rd"][n % 10 - 1]);
+    }
+
+    // A place as a small key, see .place. No medal for someone who didn't finish.
+    function placeBadge(place, medal = true) {
+      const el = document.createElement("span");
+      el.className = "place";
+      if (medal && place <= 3) el.dataset.medal = place;
+      el.setAttribute("role", "img");
+      el.setAttribute("aria-label", `${ordinal(place)} place`);
+      const num = document.createElement("span");
+      num.textContent = place;
+      el.appendChild(num);
+      return el;
+    }
+
+    // Places only mean something against someone: racing alone shows none.
+    let contested = false, contestedQuoteId = null;
+    function updateContested(state) {
+      if (state.quoteId !== contestedQuoteId) { contested = false; contestedQuoteId = state.quoteId; }
+      if (contested || (state.phase !== "racing" && state.phase !== "finished")) return;
+      let n = 0;
+      state.players.forEach((p) => { if (p.status === "racing" || p.place || p.afk) n++; });
+      contested = n > 1;
+    }
+
+    const CROWN_SVG = '<svg class="crown" viewBox="0 0 24 17" aria-hidden="true"><path d="M2 15 .8 4.2l6 4L12 .8l5.2 7.4 6-4L22 15z" ' +
+      'fill="#ffd452" stroke="#94660c" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+    function showMyPlace(place) {
+      if (myPlaceEl.dataset.place === String(place)) return; // don't replay the animation
+      myPlaceEl.dataset.place = place;
+      myPlaceEl.replaceChildren();
+      if (!place) return;
+      const badge = placeBadge(place);
+      const suffix = document.createElement("small");
+      suffix.textContent = ordinal(place).slice(-2);
+      badge.firstChild.appendChild(suffix);
+      myPlaceEl.appendChild(badge);
+      if (place === 1) myPlaceEl.insertAdjacentHTML("beforeend", CROWN_SVG);
+    }
+
+    // "64th of 112, faster than 48 players", once a grouped race is over.
     function standingText(state, me) {
       if (!state.grouped || state.phase !== "finished" || !me || !me.place) return "";
       let last = 0, slower = 0;
@@ -6767,15 +6775,66 @@
         last = Math.max(last, p.place);
         if (p.place > me.place) slower++;
       });
-      const text = `#${me.place} of ${last}`;
+      const text = `${ordinal(me.place)} of ${last}`;
       // Left out near the bottom, where it would only sting.
       return slower > 1 && slower >= last * 0.1 ? `${text}, faster than ${slower} players` : text;
     }
 
+    // --- My results -------------------------------------------------------------
+    // In the lobby my results stay up until I press something: "Next race" or
+    // "Spectate". The room itself moves on after a few seconds, so from then on the
+    // race view shows a copy of that race, while the chat and the list of players
+    // stay live.
+    let lastResults = null;  // the copy, kept fresh while the room shows results I'm in
+    let heldResults = null;  // the same, once the room has moved on without me
+
+    // What the race view shows: my results, or else the room as it is now.
+    const arenaState = () => heldResults || room.state;
+
+    function copyResults(state) {
+      const players = new Map();
+      state.players.forEach((p, id) => players.set(id, {
+        name: p.name, emoji: p.emoji, status: p.status, progress: p.progress, wpm: p.wpm,
+        finished: p.finished, place: p.place, afk: p.afk, slotOrder: p.slotOrder, playAgain: false,
+      }));
+      return {
+        phase: "finished", countdown: 0, quote: state.quote, quoteId: state.quoteId,
+        grouped: state.grouped, bigRace: state.bigRace, hostId: "", players,
+      };
+    }
+
+    function updateHeldResults(live) {
+      const status = live.players.get(room.sessionId)?.status;
+      if (live.phase === "finished") {
+        lastResults = !roomCode && status === "racing" ? copyResults(live) : null;
+      } else if (lastResults) {
+        heldResults = lastResults;
+        lastResults = null;
+      }
+      if (status !== "watching") heldResults = null; // I'm in again
+    }
+
+    // Same width as the CSS that moves "Next race" closer to my WPM.
+    const narrowPanel = window.matchMedia("(max-width: 1000px)");
+    narrowPanel.addEventListener("change", () => { if (room) render(room.state); });
+
+    watchBtn.onclick = () => {
+      if (!room) return;
+      if (heldResults) {
+        heldResults = null; // the server has me watching already
+        render(room.state);
+      } else {
+        room.send("setStatus", { racing: false });
+      }
+      setSheetOpen(false);
+    };
+
     // --- Render ---------------------------------------------------------------
-    function render(state) {
-      if (!state || !state.players) return; // just joined, nothing received yet
-      renderChat(state);
+    function render(live) {
+      if (!live || !live.players) return; // just joined, nothing received yet
+      renderChat(live);
+      updateHeldResults(live);
+      const state = arenaState();
 
       const racing = [], rosterRacers = [], spectators = [], leaderboardEntries = [];
       const group = raceGroup(state); // who to list; null = everyone
@@ -6787,14 +6846,14 @@
       state.players.forEach((p, sessionId) => {
         const isIn = p.status === "racing" || p.status === "queued";
         if (isIn) racerTotal++;
-        const live = bigLive && p.status === "racing" ? bigLive.get(sessionId) : null;
-        if (bigLive && p.status === "racing" && !live) return;
+        const stats = bigLive && p.status === "racing" ? bigLive.get(sessionId) : null;
+        if (bigLive && p.status === "racing" && !stats) return;
         const entry = {
           sessionId, name: p.name, me: sessionId === room.sessionId,
           progress: p.progress, wpm: p.wpm, finished: p.finished, place: p.place, afk: p.afk,
           emoji: p.emoji, slotOrder: p.slotOrder, host: sessionId === state.hostId,
           rank: group && group.get(sessionId)?.rank,
-          ...live, // rank, progress, wpm
+          ...stats, // rank, progress, wpm
         };
         // The sidebar's "Racers" is everyone who has opted in, including those
         // in the NEXT race (tagged as such); "Watching" is everyone else.
@@ -6808,10 +6867,10 @@
         // players are in the NEXT one, so they never appear here - they have no progress or wpm in this
         // race to show, and listing them at 0% would read as a racer who
         // hasn't started. (They're still in the sidebar's racer list, tagged
-        // "next race".)
+        // "next race".) The exception is me: see myNextTrack.
         if (p.status === "racing") {
           racing.push(entry);
-          if (!live || live.rank <= TOP_COUNT || entry.me || rivals.includes(sessionId)) leaderboardEntries.push(entry);
+          if (!stats || stats.rank <= TOP_COUNT || entry.me || rivals.includes(sessionId)) leaderboardEntries.push(entry);
         } else if (p.afk && !state.bigRace) {
           // Kicked from THIS race for going idle: keep their row in the
           // leaderboard (tagged "AFK") instead of letting it vanish and
@@ -6846,8 +6905,31 @@
       lastTrackCount = trackEntries.length;
       lowTrackHeight = trackMode === "default" && tracksTooTall(lastTrackCount, lowTrackHeight);
       bigRace = state.bigRace;
+      updateContested(state);
       const em = effectiveTrackMode();
       leaderboard.dataset.mode = em;
+      // I'm in the next race and watching this one: a greyed-out track of mine below
+      // the others, if there's room for it.
+      const mine = rosterRacers.find((e) => e.me && e.tag);
+      const myNextTrack = em === "default" && mine && !trackEntries.some((e) => e.me) &&
+        !tracksTooTall(lastTrackCount + 1, !myNextTrackShown)
+        ? { ...mine, queued: true, progress: 0, wpm: 0, finished: false, place: 0, afk: false } : null;
+      myNextTrackShown = !!myNextTrack;
+
+      // While my results are up, the list of players is the room's current one,
+      // unless it's what shows everyone's results.
+      if (heldResults && em === "default") {
+        rosterRacers.length = spectators.length = racerTotal = 0;
+        live.players.forEach((p, sessionId) => {
+          const isIn = p.status === "racing" || p.status === "queued";
+          if (isIn) racerTotal++;
+          (isIn ? rosterRacers : spectators).push({
+            sessionId, name: p.name, me: sessionId === room.sessionId, emoji: p.emoji, slotOrder: p.slotOrder,
+            tag: p.status === "queued" ? "next race" : null,
+          });
+        });
+        rosterRacers.sort(byJoinOrder);
+      }
 
       if (resultsMode) {
         racing.sort((a, b) => (a.place || Infinity) - (b.place || Infinity));
@@ -6903,17 +6985,22 @@
         // and once it ends the results sort above takes over untouched.
         const orderMode = state.phase === "racing" && !resultsMode ? effectiveTrackOrder() : "static";
         leaderboard.dataset.order = orderMode;
-        const ranked = orderMode === "static"
+        let ranked = orderMode === "static"
           ? trackEntries
           // Keyed by room as well as quote: a restarted server starts a
           // fresh quoteId sequence that could coincidentally match the last one.
           : orderByLivePosition(trackEntries, state.quote.length, `${room.roomId}:${state.quoteId}`);
-        fillLeaderboard(leaderboard, ranked, resultsMode, orderMode, trackEntries);
+        let rows = trackEntries;
+        if (myNextTrack) {
+          ranked = [...ranked, myNextTrack];
+          rows = [...rows, myNextTrack];
+        }
+        fillLeaderboard(leaderboard, ranked, resultsMode, orderMode, rows);
         // Learn the real per-track row height (rows + gaps; the shared track is
         // display:none here) so the next fit check measures against the truth
         // rather than the constant fallback.
         if (lastTrackCount > 0 && leaderboard.scrollHeight > 0) {
-          measuredPerTrack = leaderboard.scrollHeight / lastTrackCount;
+          measuredPerTrack = leaderboard.scrollHeight / rows.length;
           // The fit decision at the top of render ran BEFORE these tracks
           // existed, so the very first "All tracks" render (e.g. right after
           // Join Race, before any per-track height was ever measured) tests the
@@ -6928,7 +7015,7 @@
             if (nowLow !== lowTrackHeight) {
               lowTrackHeight = nowLow;
               refitting = true;
-              try { render(state); } finally { refitting = false; }
+              try { render(live); } finally { refitting = false; }
               return;
             }
           }
@@ -6941,14 +7028,19 @@
       const iAmRacing = !!me && me.status === "racing";
       const iAmQueued = !!me && me.status === "queued";
       const iAmIn = iAmRacing || iAmQueued; // this race or the next
+      // My race is over (the others may still be typing) and I have to say so if I
+      // want another one. With auto-join or in a private room I'm in it anyway.
+      const iAmDone = !roomCode && iAmRacing && (!!heldResults || !autoJoin) &&
+        (state.phase === "finished" || (state.phase === "racing" && me.finished));
+      const goingAgain = iAmDone && me.playAgain; // pressed it, the race isn't over yet
       // Private room, between races: nothing happens until the host starts one.
       const awaitingHost = !!roomCode && (state.phase === "waiting" || state.phase === "finished");
       const iStart = awaitingHost && state.hostId === room.sessionId;
+      document.documentElement.toggleAttribute("data-side-link", !!roomCode && state.hostId !== room.sessionId);
       // Mirrors RaceRoom's acceptsNewRacers(): would opting in right now put me
       // in the race being set up, or in the one after it?
-      const canJoinNow =
-        state.phase === "waiting" ||
-        (state.phase === "countdown" && state.countdown > JOIN_CUTOFF_SECONDS);
+      const canJoinNow = live.phase === "waiting" || live.phase === "countdown" ||
+        (live.phase === "finished" && iAmDone && !heldResults);
       // Only an immediate join is worth raising the keyboard for in the click
       // handler - see joinBtn.onclick.
       joinSeatsNow = canJoinNow;
@@ -6957,8 +7049,9 @@
       // player learns the random emoji the server assigned them, and how the
       // header button stays correct after any change. Persist it so it's sent
       // back on the next join/reload and thus stays stable.
-      if (me && me.emoji && me.emoji !== myEmoji) {
-        myEmoji = me.emoji;
+      const liveMe = live.players.get(room.sessionId);
+      if (liveMe && liveMe.emoji && liveMe.emoji !== myEmoji) {
+        myEmoji = liveMe.emoji;
         localStorage.setItem(EMOJI_KEY, myEmoji);
         pushRecentEmoji(myEmoji);
         emojiBtn.textContent = myEmoji;
@@ -6966,13 +7059,15 @@
       }
 
       joinBtnLabel.textContent =
+        goingAgain ? "In next race" :
+        iAmDone ? "Next race" :
         iStart && !iAmIn ? "Join race" : // "Play!" beside "Start race" would read as the same thing
         iAmRacing ? "Spectate" :
         iAmQueued ? "Leave Next Race" :
         canJoinNow ? "Play!" : "Join Next Race";
       // Drives both the "leaving" button styling and the click handler's
       // direction: either opted-in state means the click backs out.
-      joinBtn.dataset.racing = iAmIn ? "1" : "0";
+      joinBtn.dataset.racing = (iAmDone ? goingAgain : iAmIn) ? "1" : "0";
       // Placement within the typing panel (desktop only - see the #statusSlot
       // .btn CSS): racing tucks it into the corner; watching a countdown puts
       // it beside the number.
@@ -6980,8 +7075,11 @@
       // they're in, to the corner.
       // With nobody in, Start can't be pressed and joining is the next step, so the
       // button stays red ("idle") instead of grey ("beside").
-      joinBtn.dataset.state = iStart && !iAmIn && racerTotal > 0 ? "beside" : (iAmRacing || (iStart && iAmIn)) ? "racing" : "idle";
-      createRoomBtn.hidden = iAmIn;
+      joinBtn.dataset.state =
+        iAmDone ? (showWpm || state.phase === "racing" ? "again" : "idle") : // "idle": no number to be beside
+        iStart && !iAmIn && racerTotal > 0 ? "beside" : (iAmRacing || (iStart && iAmIn)) ? "racing" : "idle";
+      watchBtn.hidden = !iAmDone;
+      createRoomBtn.hidden = iAmIn && (!iAmDone || goingAgain);
       // Nothing about my status goes in the header: the button above says it
       // (Play! / Spectate / ...), my name is in the identity box,
       // the racer count is in the sidebar, and connection
@@ -6999,7 +7097,7 @@
       // time left there, then the time to the next race. The spot is never empty, so
       // the tracks and the text below don't move between phases.
       const showClockNow = !showWpmNow &&
-        (state.phase === "racing" || (state.phase === "finished" && !awaitingHost));
+        (state.phase === "racing" || (state.phase === "finished" && !awaitingHost && (!iAmDone || goingAgain)));
       statusSlot.dataset.cta = !iAmRacing && (state.phase === "countdown" || showClockNow) ? "row" : "";
 
       // Countdown cues: a tick at 3, 2 and 1, then a higher "go" the instant
@@ -7023,14 +7121,12 @@
       if (state.phase === "racing" && lastPhase !== null && lastPhase !== "racing" && iAmRacing) {
         cueGo();
       }
-      // Log my result the instant a race I completed ends, feeding the header's
-      // daily average. `me.finished` gates out a DNF (bailed, kicked
-      // or timed out) - the average is "races I actually finished". Edge-
-      // triggered off lastPhase so it fires once, and `lastPhase !== null`
-      // skips the first patch after a (re)connect landing on a finished screen.
-      if (state.phase === "finished" && lastPhase !== null && lastPhase !== "finished" &&
-          me && me.finished) {
-        recordWpmResult(me.wpm);
+      // Add my result to the daily average the moment I finish, without waiting
+      // for the others. Only an actual change counts: a page loaded after I
+      // finished (wasFinished still null) has already counted that race.
+      if (me) {
+        if (me.finished && wasFinished === false) recordWpmResult(me.wpm);
+        wasFinished = me.finished;
       }
       lastPhase = state.phase;
 
@@ -7048,16 +7144,7 @@
       // the animated dots (plain text elsewhere, so nothing is injectable).
       hostStart.hidden = roomInvite.hidden = !iStart;
       if (iStart) {
-        const count = racerTotal;
-        const which = state.phase === "finished" ? "the next race" : "the race";
-        hostStartBtn.textContent = state.phase === "finished" ? "Start next race" : "Start race";
-        hostStartBtn.disabled = !connected || count === 0;
-        const players =
-          count === 0 ? `Nobody is in ${which} yet` :
-          state.players.size === 1 ? "Only you are here, share the link" :
-          count === 1 ? `1 player in ${which}` : `${count} players in ${which}`;
-        hostStartNote.textContent =
-          !iAmIn ? `You're watching · ${players}` : players;
+        hostStartBtn.disabled = !connected || racerTotal === 0;
         statusSlot.dataset.cta = !iAmIn ? "host" : showWpmNow ? "row" : ""; // "row": my result beside it
       }
 
@@ -7091,7 +7178,7 @@
         }
       }
       phaseBanner.style.display =
-        (showClockNow || showWpmNow || showCountdownNow || iStart) ? "none" : "inline-block";
+        (showClockNow || showWpmNow || showCountdownNow || iStart || iAmDone) ? "none" : "inline-block";
 
       // Big readout: the countdown, then my WPM or the clock. Both captions stay laid out either way (only their opacity is
       // toggled), so the number itself never shifts - see #bigReadout.
@@ -7104,27 +7191,29 @@
       else if (showClockNow) readoutTop.textContent = state.phase === "racing" ? "Time left" : "Next race in";
       const standing = showWpmNow ? standingText(state, me) : "";
       readoutBottom.textContent = !standing ? "WPM" :
-        iStart && compactLayout.matches ? standing.split(",")[0] : // little room beside "Start next race"
+        (iStart && compactLayout.matches) || (iAmDone && narrowPanel.matches) ? standing.split(",")[0] : // little room beside the button
         standing;
       bigReadout.dataset.standing = standing ? "1" : "0";
       // Shown once rivals are picked: before that everyone is level and ranks are noise.
+      // Once I'm done, showMyPlace takes over.
       const myRank = state.phase === "racing" && showWpmNow && rivals.length > 0 &&
-        ((me && me.place) || group?.get(room.sessionId)?.rank);
+        !(me && me.place) && group?.get(room.sessionId)?.rank;
       if (myRank) {
         let field = 0;
         state.players.forEach((p) => { if (p.status === "racing") field++; });
-        readoutNumber.dataset.rank = `#${myRank} of ${Math.max(field, myRank)}`;
+        readoutNumber.dataset.rank = `${ordinal(myRank)} of ${Math.max(field, myRank)}`;
       } else {
         delete readoutNumber.dataset.rank;
       }
+      showMyPlace(showWpmNow && contested && me && me.finished && me.place ? me.place : 0);
       readoutBottom.dataset.on = (!showCountdownNow && showWpmNow) ? "1" : "0";
       if (showCountdownNow) {
-        readoutNumber.textContent = state.countdown;
+        readoutValue.textContent = state.countdown;
       } else if (showWpmNow) {
         const live = bigLive && bigLive.get(room.sessionId);
-        readoutNumber.textContent = live ? live.wpm : me ? me.wpm : 0;
+        readoutValue.textContent = live ? live.wpm : me ? me.wpm : 0;
       } else if (showClockNow) {
-        readoutNumber.textContent = state.phase === "racing" ? formatTime(state.countdown) : state.countdown;
+        readoutValue.textContent = state.phase === "racing" ? formatTime(state.countdown) : state.countdown;
       }
 
       // Clear the input box + committed words whenever a new quote was
@@ -7172,7 +7261,7 @@
       if (state.phase === "racing" && showWpmNow) {
         raceTimer.dataset.visible = "1";
         raceTimer.textContent = formatTime(state.countdown);
-      } else if (state.phase === "finished" && showWpmNow && !iStart) {
+      } else if (state.phase === "finished" && showWpmNow && !iStart && (!iAmDone || goingAgain)) {
         raceTimer.dataset.visible = "1";
         raceTimer.textContent = awaitingHost ? "Waiting for the host…" : `Next race in ${state.countdown}…`;
       } else {
@@ -7207,8 +7296,18 @@
       // countdown, which turns "tap the box before every race" into "tap it
       // once when you join". The guards in beforeinput/sendProgress are what
       // keep it inert while it's parked like this.
-      const keyboardParked = isTouchMode() && iAmRacing && !inputArmed && !iStart;
-      const showInputBox = inputArmed || keyboardParked;
+      // Not on my results: there the bar has "Next race", whose tap opens it again.
+      const keyboardParked = isTouchMode() && iAmRacing && !inputArmed && !iStart &&
+        (!iAmDone || (goingAgain && state.phase === "finished"));
+      // In the next race while this one runs: shows where I'll type, but stays off.
+      const inputQueued = iAmQueued && !iStart;
+      const showInputBox = inputArmed || keyboardParked || inputQueued;
+      if (inputQueued && !raceInputQueued && (committed || typeInput.value)) { // left over from a race I quit
+        committed = typeInput.value = "";
+        resetErrorState();
+      }
+      raceInputQueued = inputQueued;
+      inputWrap.dataset.queued = inputQueued ? "1" : "0";
       typeInput.dataset.visible = showInputBox ? "1" : "0";
       inputWrap.dataset.visible = showInputBox ? "1" : "0";
       // Whether the input relocates into the bottom bar depends on it being
@@ -7217,10 +7316,9 @@
       // its own. (This runs while the keyboard is DOWN - joining is a tap on the
       // Join button, not the input - so the DOM move here never drops it.)
       raceInputShowing = showInputBox;
-      mobileBar.dataset.typing = iCanType ? "1" : "0"; // makes room for the box in the bar
       // Hiding the focused box closes the phone keyboard; grow back in the same
       // frame as the bar changes.
-      if (!showInputBox && document.activeElement === typeInput && isTouchMode()) {
+      if ((!showInputBox || inputQueued) && document.activeElement === typeInput && isTouchMode()) {
         typeInput.blur();
         startKeyboardClosing();
       }
@@ -7232,7 +7330,7 @@
       // enabled for iCanType OR warmupLive (touch keeps its own showInputBox
       // rule - the box is already enabled there to hold the keyboard, and
       // beforeinput/sendProgress gate what warm-up does with it).
-      typeInput.disabled = isTouchMode() ? !showInputBox : !(iCanType || warmupLive);
+      typeInput.disabled = isTouchMode() ? !showInputBox || inputQueued : !(iCanType || warmupLive);
       // Read by the guards and by refreshTapHint, so that "may I type right
       // now" is answered by the race's actual state rather than by the
       // element's `disabled` flag, which no longer means that on touch.
@@ -7302,7 +7400,7 @@
       // cover the text.
       if (iCanType && !raceInputWasLive && wpmCal.open) wpmCal.close();
       if (iCanType && !raceInputWasLive && askBox.open && !removed) askBox.close();
-      renderHostTools(state);
+      renderHostTools(live);
 
       // Don't yank focus away from the settings panel, the emoji picker (its
       // search box) or the header name while any of them is being used.
@@ -7330,7 +7428,7 @@
       // composing state. The message log above stays put; the composer returns
       // the moment the box no longer owns the keyboard (results, dropping to
       // spectate, next lobby, or a countdown with warm-up off).
-      const muted = state.chatOff && !canModerate(state);
+      const muted = live.chatOff && !canModerate(live);
       chatOffNote.hidden = !muted;
       chatForm.dataset.hidden = (iCanType || warmupLive || muted) ? "1" : "0";
       // The race just went live for us: the composer is about to hide, so drop
@@ -7356,8 +7454,7 @@
       // Only a disconnect disables this: if the race being set up can't take you,
       // the next one can. (room.onLeave disables it too; a state patch arriving
       // around one mustn't re-enable a button that leads nowhere.)
-      joinBtn.disabled = !connected;
-      autoJoinBtn.disabled = !connected;
+      joinBtn.disabled = !connected || goingAgain;
 
       // Re-fit the roster's density (see syncSidebarDensity) so the chat keeps
       // its floor when the sidebar is crowded. Guarded on the headcounts that
@@ -7658,22 +7755,29 @@
         const nameColor = getEmojiColor(person.emoji);
         if (nameColor) nameSpan.style.color = nameColor;
         li.appendChild(nameSpan);
-        // "next race" - see .roster-tag. Mine is tinted like the rest of my
-        // own identity in the UI.
         if (person.host) {
           const tag = document.createElement("span");
           tag.className = "roster-tag" + (person.me ? " mine" : "");
           tag.textContent = "host";
           li.appendChild(tag);
         }
-        if (person.tag) {
-          const tag = document.createElement("span");
-          tag.className = "roster-tag" + (person.me ? " mine" : "");
-          tag.textContent = person.tag;
-          li.appendChild(tag);
-        }
+        if (person.tag) addRowStat(li, person.tag, person.me);
         ul.appendChild(li);
       }
+    }
+
+    // Puts a text at the right edge of a racer row, tinted if it's mine.
+    function addRowStat(li, text, mine) {
+      li.classList.add("roster-row-stats");
+      // Group the emoji + name together as one flex item so the text lands
+      // at the row's right edge instead of splitting them apart.
+      const main = document.createElement("span");
+      main.className = "roster-row-main";
+      while (li.firstChild) main.appendChild(li.firstChild);
+      const stat = document.createElement("span");
+      stat.className = "roster-stat" + (mine ? " mine" : "");
+      stat.textContent = text;
+      li.append(main, stat);
     }
 
     // Adds a right-aligned wpm/AFK/rank column to the sidebar's racer rows -
@@ -7691,32 +7795,19 @@
         if (person.tag) return;
         const li = lis[i];
         if (!li) return;
-        li.classList.add("roster-row-stats");
 
-        // Same "#1 Name (DNF)" convention the arena's own rows use once
-        // results are in (see fillLeaderboard) - applied here as a prefix on
-        // the name fillNames already wrote, so both stay in sync for free.
         if (person.rank > TOP_COUNT + 1 && i === TOP_COUNT) li.classList.add("rank-gap");
-        if (resultsMode || person.rank) {
-          const nameSpan = li.querySelector(".player-name");
-          if (nameSpan) {
-            const rank = person.rank || person.place || (i + 1);
-            const dnf = person.finished || !resultsMode ? "" : " (DNF)";
-            nameSpan.textContent = `#${rank} ${nameSpan.textContent}${dnf}`;
-          }
+        const dnf = resultsMode && !person.finished;
+        if (dnf) li.querySelector(".player-name")?.after(dnfTag());
+        addRowStat(li, person.afk ? "AFK" : `${person.wpm} wpm`, person.me);
+        // Before the emoji, the same badge as on the arena's own rows. Empty until
+        // there's a place, so that nothing moves when it comes in.
+        if (contested) {
+          const place = person.rank || (person.finished && person.place) || (resultsMode ? person.place || i + 1 : 0);
+          const badge = place ? placeBadge(place, !dnf) : document.createElement("span");
+          badge.className = "place";
+          li.prepend(badge);
         }
-
-        // Group the emoji + name together as one flex item so the stat lands
-        // at the row's right edge instead of splitting them apart.
-        const main = document.createElement("span");
-        main.className = "roster-row-main";
-        while (li.firstChild) main.appendChild(li.firstChild);
-        li.appendChild(main);
-
-        const stat = document.createElement("span");
-        stat.className = "roster-stat" + (person.me ? " mine" : "");
-        stat.textContent = person.afk ? "AFK" : `${person.wpm} wpm`;
-        li.appendChild(stat);
       });
     }
 
@@ -8050,16 +8141,29 @@
       return row;
     }
 
+    function dnfTag() {
+      const el = document.createElement("span");
+      el.className = "dnf";
+      el.textContent = "DNF";
+      el.title = "Did not finish";
+      return el;
+    }
+
     // The identity half of a row: who this is. Split out from the numbers
     // below because mode "swap" cross-fades it while the bar keeps updating.
     function paintRowLabel(row, person, index, resultsMode) {
       const label = person.name + (person.me ? " (you)" : "");
-      if (resultsMode) {
-        const rank = person.place || (index + 1);
-        const tag = person.finished ? "" : " (DNF)";
-        row.nameSpan.textContent = `#${rank} ${label}${tag}`;
-      } else {
-        row.nameSpan.textContent = label + (person.finished ? " ✓" : "");
+      if (person.queued) resultsMode = false; // not in this race
+      const dnf = resultsMode && !person.finished;
+      // A place is final as soon as someone finishes, so it shows right away.
+      const place = !contested ? 0 : person.finished && person.place ? person.place : resultsMode ? index + 1 : 0;
+      row.nameSpan.replaceChildren(
+        label + (person.finished && !place && !resultsMode ? " ✓" : ""),
+        ...(dnf ? [dnfTag()] : []));
+      const placeKey = place ? `${person.sessionId}:${place}:${dnf}` : "";
+      if (row.placeKey !== placeKey) { // don't replay the animation
+        row.placeKey = placeKey;
+        row.placeEl.replaceChildren(...(place ? [placeBadge(place, !dnf)] : []));
       }
       row.nameSpan.className = person.me ? "me" : "";
       row.emoji.textContent = person.emoji || "🚀";
@@ -8075,8 +8179,8 @@
       // tag describes what happened to them in THIS race, so it sticks for
       // the rest of it - queueing for the next race doesn't change the fact
       // that they idled out of this one.
-      row.wpmSpan.textContent = person.afk ? "AFK" : `${person.wpm} wpm`;
-      row.el.className = "racer-row" + (person.afk ? " afk" : "");
+      row.wpmSpan.textContent = person.queued ? "next race" : person.afk ? "AFK" : `${person.wpm} wpm`;
+      row.el.className = "racer-row" + (person.afk ? " afk" : "") + (person.queued ? " queued" : "");
       row.fill.className = "racer-fill" + (person.finished ? " finished" : "") + (person.afk ? " afk" : "");
       // Unrounded so the fill edge tracks the avatar (which uses the raw
       // percentage) exactly and glides in fine steps rather than snapping by
@@ -8185,7 +8289,10 @@
         // the slot holds NOW, not on whoever triggered it.
         row.pending = { person, index, resultsMode };
 
-        if (row.labelShown === person.sessionId) return;
+        if (row.labelShown === person.sessionId) {
+          paintRowLabel(row, person, index, resultsMode); // they may have just finished
+          return;
+        }
         if (instant || row.labelShown === null) {
           paintRowLabel(row, person, index, resultsMode);
           row.labelShown = person.sessionId;
@@ -8309,11 +8416,14 @@
       const emoji = document.createElement("div");
       emoji.className = "racer-emoji";
       trackWrap.appendChild(track);
+      const placeEl = document.createElement("div");
+      placeEl.className = "racer-place";
+      trackWrap.appendChild(placeEl);
       trackWrap.appendChild(emoji);
 
       el.appendChild(nameRow);
       el.appendChild(trackWrap);
-      return { el, nameSpan, wpmSpan, fill, emoji };
+      return { el, placeEl, nameSpan, wpmSpan, fill, emoji };
     }
 
     // --- Actions --------------------------------------------------------------
@@ -8388,6 +8498,7 @@
       if (emojiPicker.dataset.open === "1" || settingsPanel.dataset.open === "1" ||
           wpmCal.open || askBox.open || sheetOpen) return;
       if (usernameBox.dataset.editing === "1") return; // Escape cancels the rename
+      if (!watchBtn.hidden) { watchBtn.click(); return; } // on my results
       if (joinBtn.dataset.racing !== "1") return; // not opted in - nothing to leave
       e.preventDefault();
       room.send("setStatus", { racing: false });
@@ -9819,7 +9930,7 @@
       if (recents.length === 0) {
         const empty = document.createElement("div");
         empty.className = "emoji-empty";
-        empty.textContent = "No recent emoji yet — pick one below.";
+        empty.textContent = "No recent emoji";
         grid.appendChild(empty);
       } else {
         recents.forEach((emoji) => grid.appendChild(makeEmojiCell(emoji)));
@@ -10096,9 +10207,6 @@
     usernameDisplay.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); startNameEdit(); }
     });
-    usernameInput.addEventListener("input", () => {
-      usernameDisplay.textContent = usernameInput.value; // sizes the field
-    });
     usernameInput.addEventListener("blur", () => endNameEdit(true));
     usernameInput.addEventListener("keydown", (e) => {
       if (e.isComposing || (e.key !== "Enter" && e.key !== "Escape")) return;
@@ -10169,25 +10277,22 @@
       if (room) render(room.state); // reflect immediately (enable/disable the box)
     };
 
-    // Auto-join toggle (see AUTO_JOIN_KEY up top). Reflects the flag on
-    // the switch and, when flipped, both persists it and tells the server live
-    // via "setAutoRace" so it takes effect from the very next race boundary -
-    // no reconnect needed (the join option covers reconnects). The
-    // disabled state tracks the connection, mirroring the Join button.
+    // Auto-join toggle (Settings, see AUTO_JOIN_KEY up top). The server is told right
+    // away, so it counts for the race that's running.
+    function sendAutoJoin() {
+      if (room && connected) room.send("setAutoRace", { on: autoJoin });
+    }
     function applyAutoJoinUi() {
-      autoJoinBtn.setAttribute("aria-checked", autoJoin ? "true" : "false");
-      autoJoinBtn.querySelector(".switch").dataset.on = autoJoin ? "1" : "0";
+      autoJoinToggle.dataset.on = autoJoin ? "1" : "0";
+      autoJoinToggle.setAttribute("aria-checked", autoJoin ? "true" : "false");
     }
     applyAutoJoinUi();
-    // Toggling it between races must not close the phone keyboard.
-    autoJoinBtn.addEventListener("mousedown", (e) => {
-      if (document.activeElement === typeInput) e.preventDefault();
-    });
-    autoJoinBtn.onclick = () => {
+    autoJoinToggle.onclick = () => {
       autoJoin = !autoJoin;
       localStorage.setItem(AUTO_JOIN_KEY, autoJoin ? "1" : "0");
       applyAutoJoinUi();
-      if (room) room.send("setAutoRace", { on: autoJoin });
+      sendAutoJoin();
+      if (room) render(room.state); // my results show "Next race" only without it
     };
 
     // Private rooms (see roomCode). The server hands out a code and my host key; the
@@ -10257,6 +10362,7 @@
     // the leaderboard's data-mode read; `trackMode` stays the user's raw choice.
     let lowTrackHeight = false;   // is the arena currently too short for the tracks?
     let bigRace = false;          // big races always use the shared track
+    let myNextTrackShown = false; // see myNextTrack in render
     let lastTrackCount = 0;       // racers in the last render, for resize re-checks
     let measuredPerTrack = 0;     // learned from a real render; 0 => use a constant
     let refitting = false;        // guards the one synchronous re-render in render()
@@ -10359,7 +10465,7 @@
     let shownHeaderH = 0; // header height while visible, cached for when it's hidden
     function refreshRaceChrome() {
       if (!room) { document.body.dataset.raceFs = "0"; return; }
-      const st = room.state;
+      const st = arenaState();
       const me = st.players.get(room.sessionId);
       const iAmRacing = !!me && me.status === "racing";
       // "finished" (the results screen) counts as in-race for the header too: a
@@ -10477,10 +10583,10 @@
         btn.dataset.active = active ? "1" : "0";
         btn.setAttribute("aria-checked", active ? "true" : "false");
       });
-      trackOrderHint.textContent =
+      trackOrderLabel.title =
         trackOrder === "slide" && reducedMotion.matches
           ? "Off while your system asks for reduced motion."
-          : "Reorder the tracks mid-race as racers overtake each other.";
+          : "Reorder the tracks as racers overtake each other";
     }
 
     trackOrderBtns.forEach((btn) => {
@@ -10511,7 +10617,9 @@
     const sharedMarkerBtns = Array.from(sharedMarkerGroup.querySelectorAll(".segmented-btn"));
 
     function applySharedMarkerUi() {
-      sharedTrack.dataset.marker = sharedMarker;
+      // When "All tracks" falls back to the shared track, always emoji: it's the
+      // same look, and this setting isn't even visible then.
+      sharedTrack.dataset.marker = trackMode === "shared" ? sharedMarker : "emoji";
       sharedMarkerBtns.forEach((btn) => {
         const active = btn.dataset.marker === sharedMarker;
         btn.dataset.active = active ? "1" : "0";
@@ -10625,7 +10733,7 @@
       bgPreview.style.backgroundImage = still ? bgCssUrl(still) : "";
       bgClear.hidden = !has;
       bgDimRow.hidden = !has;
-      bgDropTitle.textContent = has ? "Change background" : "Drop a file, paste, or click to upload";
+      bgDropTitle.textContent = has ? "Change background" : "Upload picture or video";
       syncPanelFrost();   // the Frost row's enabled state depends on the wall
     }
     let bgBlobUrl = null; // the blob: URL currently on screen, if any
@@ -10742,7 +10850,10 @@
       const on = panelOn || chromeOn;
       document.documentElement.style.setProperty("--panel-frost", panelOn ? (panelFrostPct / 100).toFixed(2) : "0");
       document.documentElement.style.setProperty("--chrome-frost", (panelFrostPct / 100).toFixed(2));
-      if (panelFrostRow) panelFrostRow.style.opacity = on ? "" : ".45";
+      if (panelFrostRow) {
+        panelFrostRow.style.opacity = on ? "" : ".45";
+        panelFrostRow.title = on ? "" : "Needs See-through or a background";
+      }
       if (panelFrostInput) panelFrostInput.disabled = !on;
     }
 
@@ -11170,7 +11281,7 @@
         // server ignores pre-race input) and DON'T clear (render() wipes at the
         // gun). `lastKeystrokeAt` is stamped so the caret stays solid while
         // typing and only blinks after idle, just like a real race; and
-        // refreshStartHint() runs so the "get ready" line vanishes on the very
+        // refreshStartHint() runs so the "start typing" nudge vanishes on the very
         // first keystroke rather than lingering until the next countdown tick.
         if (raceInputWarmup) {
           lastKeystrokeAt = Date.now();
@@ -11385,7 +11496,7 @@
       // the results screen. An active warm-up is the deliberate exception - it
       // wants the live caret while practicing.
       if (room && (raceInputLive || raceInputWarmup) && typeInput.dataset.visible === "1") {
-        paintQuote(room.state.quote);
+        paintQuote(arenaState().quote);
       }
     }, 150);
 
@@ -11393,7 +11504,7 @@
     // it's purely a local display concern).
     ["select", "mouseup", "keyup"].forEach((evt) => {
       typeInput.addEventListener(evt, () => {
-        if (room) paintQuote(room.state.quote);
+        if (room) paintQuote(arenaState().quote);
       });
     });
 
@@ -11431,7 +11542,7 @@
       // the pack (spectatorFollowActive), so re-aim the window before redrawing
       // the carets, which measure their visibility against it.
       updateQuoteWindow();
-      if (room) renderGhostCarets(room.state); // clear or draw immediately
+      if (room) renderGhostCarets(arenaState()); // clear or draw immediately
     };
 
     // --- Smooth caret motion (Settings) ----------------------------------------
@@ -11577,7 +11688,7 @@
     }
 
     // Text layout (and thus caret positions) can shift on resize; recompute.
-    window.addEventListener("resize", () => { if (room) renderGhostCarets(room.state); reflowSelfCaret(); });
+    window.addEventListener("resize", () => { if (room) renderGhostCarets(arenaState()); reflowSelfCaret(); });
     // --- end experimental block ------------------------------------------------
 
     // Primes --kb-inset (and the ghost-caret redraw that hangs off it) now that
@@ -11590,7 +11701,7 @@
     function refitQuote() {
       updateQuoteWindow();
       reflowSelfCaret();
-      if (room) renderGhostCarets(room.state);
+      if (room) renderGhostCarets(arenaState());
     }
     // A web font arriving late re-wraps the quote too.
     if (document.fonts) document.fonts.addEventListener("loadingdone", refitQuote);

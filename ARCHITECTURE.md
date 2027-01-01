@@ -94,10 +94,11 @@ race state and stats; clients only send *intents* (e.g. "I want to race",
     reloads.
   - `status: string`: `"watching"`, `"racing"` (in the race being set up or run)
     or `"queued"` (in the race AFTER this one). Opting in gives `"racing"` while
-    `acceptsNewRacers()` holds (`"waiting"`, or a `"countdown"` with more than
-    `JOIN_CUTOFF_SECONDS` left) and `"queued"` otherwise; queued players become
+    `acceptsNewRacers()` holds (`"waiting"` or `"countdown"`) and `"queued"` otherwise; queued players become
     `"racing"` when the room next settles back to `"waiting"`. Backing out to
     `"watching"` is always allowed, even mid-race.
+  - `playAgain: boolean`, a finished racer asked for another race. They stay
+    `"racing"` (and in the results) until this one is over.
   - `progress: number`, 0..1 fraction of the quote typed correctly so far.
   - `wpm: number`, live words-per-minute, server-computed.
   - `finished: boolean`, true once `progress` reaches 1. False for stragglers
@@ -208,7 +209,7 @@ The scaffold may instead generate the older `@colyseus/tools` style with
       Status log entry for the breakpoint and what it rearranges.
 - [x] **Auto-join (opt-in back-to-back racing).** Finishing a race now
       returns you to spectating by default (re-opt-in per race, no pressure);
-      an opt-in "Auto-join" toggle under the Join button keeps power users
+      an opt-in "Auto-join" switch in Settings keeps power users
       in for seamless back-to-back races. See Status log.
 
 ## Status log
@@ -4286,3 +4287,37 @@ The scaffold may instead generate the older `@colyseus/tools` style with
   starts. The corner clock is only there while your WPM takes that spot. Client-only.
 - 2026-12-31: On compact layouts the +/- badge of the WPM chip shows below the chip, since it was cut off at the
   top of the screen. Client-only.
+- 2027-01-01: The host's button always says "Start race"; after a race it used to say "Start next race". Client-only.
+- 2027-01-01: When "All tracks" falls back to the shared track (short screens, big races), racers are always shown as
+  emoji on the track. "Racer markers: Caret" only applies if you chose the shared track yourself. Client-only.
+- 2027-01-01: No explanatory text beside controls (user preference): the line under "Start race", the descriptions in
+  Settings and the "Type the text above..." prompt before a race are gone. What a label can't say is in its tooltip.
+  Only prompts for someone who is stuck remain ("Start typing", "Tap to type", "Fix errors"). Client-only.
+- 2027-01-01: Your daily average updates as soon as you finish, not once the whole race is over. Client-only.
+- 2027-01-01: Editing your name in the header no longer moves anything or hides the WPM chip; the layout only changes
+  once the new name is saved. Client-only.
+- 2027-01-01: The header shows your whole name whenever there's room for it, on every layout. Client-only.
+- 2027-01-01: In a private room the header has "Leave room" where the lobby has "Create room" (it was a house icon in the
+  sidebar). The host no longer gets "Copy room link" in the sidebar, since the typing panel has it; everyone else still
+  does. Client-only.
+- 2027-01-01: You can join a race until the moment it starts. Before, Play turned into "Join Next Race" for the countdown's
+  last 3 seconds.
+- 2027-01-01: Auto-join is now a switch in Settings (Race view) instead of a button in the main view: most people race at
+  their own pace, and few want to go back to back. Beside Play was tried first. Client-only.
+- 2027-01-01: In the lobby your results stay up until you press "Next race" (right of your WPM) or "Spectate", instead of
+  switching away after 3 seconds (user decision, after automatic spectating). The room still moves on by itself; the
+  client shows a copy of the finished race (`heldResults`). "Next race in" only shows when you're in that race. Pressing
+  "Next race" skips the rest of the results, unless someone with Auto-join is still looking at theirs.
+- 2027-01-01: While you watch a countdown or a race, the number is centered and the join button is right of it, as on your
+  results. Client-only.
+- 2027-01-01: "next race" in the racer list is right-aligned, like the WPM numbers. Client-only.
+- 2027-01-01: The typing box says how to play during the countdown, in the longest wording that fits (not with
+  Warm-up typing on). Client-only.
+- 2027-01-01: Places are small keys instead of "#1" (`placeBadge`): gold, silver and bronze for the top three, a grey tile
+  for the rest. They sit on the start of the track, or before the emoji in the sidebar, where the spot is kept free during
+  the race, so names never move. Someone's place shows as soon as they finish, and yours also as a big "1st"
+  key left of your WPM, mirroring "Next race", with a crown if you won. Racing alone shows none; "DNF" gets no medal. Client-only.
+- 2027-01-01: If you're in the next race while another one runs, you see a greyed-out track of yours below the others ("next
+  race" instead of WPM, left out if there's no room) and the typing box, switched off, saying you're in the next race. Client-only.
+- 2027-01-01: Fixed: results (and the score for the daily average) could get lost if someone pressed "Next race" in the
+  same instant the race ended.

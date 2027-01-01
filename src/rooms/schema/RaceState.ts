@@ -64,6 +64,12 @@ export class Player extends Schema {
   @type("boolean") afk: boolean = false;
 
   /**
+   * True once a racer who is done with this race has asked for another one. They
+   * keep status "racing", and so their place in the results, until it's over.
+   */
+  @type("boolean") playAgain: boolean = false;
+
+  /**
    * WHEN this player opted into racing, as a per-room counter that only ever
    * increases (0 = never has). Stamped by RaceRoom
    * the moment a player becomes "racing" or "queued", and deliberately NOT
